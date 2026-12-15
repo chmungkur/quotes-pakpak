@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">Quotes Pakpak</string>
+    <string name="widget_title">QUOTES PAKPAK</string>
+    <string name="widget_next_button">Acak</string>
+    <string name="widget_default_pakpak">“Njuah-njuah mo kita karina!”</string>
+    <string name="widget_default_indo">Semoga kita semua senantiasa sehat, sejahtera, dan diberkati!</string>
+    <string name="splash_brand_title">QUOTES PAKPAK</string>
+    <string name="splash_brand_tagline">Kumpulan Quotes Pakpak &amp; Ciptakan Gambar</string>
+</resources>
