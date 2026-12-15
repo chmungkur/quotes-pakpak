@@ -31,7 +31,7 @@ import androidx.core.graphics.createBitmap
 import androidx.core.graphics.toColorInt
 import androidx.core.graphics.withTranslation
 import com.example.R
-import com.example.ads.findActivity
+import com.example.util.findActivity
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.ConcurrentHashMap

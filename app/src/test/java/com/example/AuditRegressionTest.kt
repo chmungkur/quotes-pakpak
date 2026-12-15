@@ -22,9 +22,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
-import com.example.ads.AdConfig
-import com.example.ads.findActivity
 import com.example.creator.CanvasRatio
+import com.example.util.findActivity
 import com.example.creator.DesignCanvasRenderer
 import com.example.creator.DesignProject
 import com.example.creator.DesignProjectsRepository
@@ -564,32 +563,5 @@ class AuditRegressionTest {
     assertTrue("Expected card height <= 430.dp for extra-long pantun, got $cardHeight", cardHeight <= 430.dp)
     val nextBtnBounds = composeTestRule.onNodeWithTag("random_next_button").getUnclippedBoundsInRoot()
     assertTrue("Expected next button bottom <= 640.dp, got ${nextBtnBounds.bottom}", nextBtnBounds.bottom <= 640.dp)
-  }
-
-  @Test
-  fun `debug build uses official Google AdMob test IDs and excludes interstitial or production IDs`() {
-    val ctx = ApplicationProvider.getApplicationContext<Context>()
-    val appInfo =
-      ctx.packageManager.getApplicationInfo(
-        ctx.packageName,
-        android.content.pm.PackageManager.GET_META_DATA,
-      )
-    val manifestAppId = appInfo.metaData?.getString("com.google.android.gms.ads.APPLICATION_ID")
-
-    assertEquals("ca-app-pub-3940256099942544~3347511713", manifestAppId)
-    assertTrue(AdConfig.isTestMode)
-    assertEquals("ca-app-pub-3940256099942544/6300978111", AdConfig.bannerUnitId)
-    assertEquals("ca-app-pub-3940256099942544/2247696110", AdConfig.nativeUnitId)
-    assertFalse(AdConfig.bannerUnitId.contains("4431273557001325"))
-    assertFalse(AdConfig.nativeUnitId.contains("4431273557001325"))
-  }
-
-  @Test
-  fun `adConfig initializeIfNeeded and nativeAdPool handle robolectric offline context safely without crash`() {
-    val ctx = ApplicationProvider.getApplicationContext<Context>()
-    AdConfig.initializeIfNeeded(ctx)
-    AdConfig.ensureNativePoolWarmed(ctx)
-    AdConfig.nativeAdPool.destroyAll()
-    assertEquals(0, AdConfig.nativeAdPool.currentPoolSize)
   }
 }

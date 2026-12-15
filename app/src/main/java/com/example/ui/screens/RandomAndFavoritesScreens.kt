@@ -76,7 +76,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ads.PakpakBannerAdSlot
 import com.example.data.local.dao.FolderWithCount
 import com.example.data.local.entity.QuoteEntity
 import com.example.data.model.MainCategory
@@ -509,11 +508,6 @@ fun RandomQuoteScreen(
         overflow = TextOverflow.Ellipsis,
       )
     }
-
-    PakpakBannerAdSlot(
-      adSlotKey = "random_bottom_banner",
-      modifier = Modifier.padding(top = 2.dp, bottom = 6.dp),
-    )
   }
 }
 

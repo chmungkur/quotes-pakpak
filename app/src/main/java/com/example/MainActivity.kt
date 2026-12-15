@@ -52,13 +52,6 @@ class MainActivity : ComponentActivity() {
     }
   }
 
-  override fun onDestroy() {
-    if (isFinishing) {
-      com.example.ads.AdConfig.nativeAdPool.destroyAll()
-    }
-    super.onDestroy()
-  }
-
 
   companion object {
     private const val STATE_PENDING_QUOTE_ID = "state_pending_quote_id"

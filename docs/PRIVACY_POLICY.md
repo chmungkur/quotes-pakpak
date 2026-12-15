@@ -19,12 +19,10 @@ Kebijakan Privasi ini menjelaskan bagaimana aplikasi **QUOTES PAKPAK** menangani
 - **Penyimpanan & Ekspor Karya (PNG / JPG):** Hasil karya yang Anda simpan ke galeri menggunakan **MediaStore API** (Android 10+) atau **Storage Access Framework** (Android 7–9) tanpa izin penyimpanan luas.
 - **Notifikasi (`POST_NOTIFICATIONS`):** Opsional dan hanya diminta jika Anda mengaktifkan pengingat kutipan harian pada Android 13 ke atas.
 
-## 3. Layanan Iklan (Google AdMob)
-- Aplikasi menggunakan **Google Mobile Ads (AdMob)** untuk menayangkan iklan secara terbatas dan tidak mengganggu ruang kerja editor (Banner di bagian bawah Beranda, Native Ad di daftar koleksi, dan Interstitial dengan jeda aman pada layar acak).
-- Google AdMob dapat memproses pengenal iklan perangkat (*Advertising ID*), alamat IP, interaksi iklan, dan data diagnostik standar SDK Google untuk menayangkan iklan dan mencegah penipuan sesuai Kebijakan Privasi Google.
-- Jika ID unit iklan produksi tidak dikonfigurasi pada build tertentu, inisialisasi dan pemuatan iklan dilewati secara aman.
+## 3. Bebas Iklan & Tanpa Pelacakan
+- Aplikasi **tidak menampilkan iklan** dalam bentuk apa pun dan **tidak menggunakan SDK periklanan maupun pelacakan pihak ketiga**.
 
 ## 4. Keamanan & Penghapusan Data Lokal
-- Aplikasi hanya menggunakan izin minimal (`INTERNET` dan `ACCESS_NETWORK_STATE` untuk SDK iklan AdMob, serta `POST_NOTIFICATIONS` bila diaktifkan pengguna).
+- Aplikasi beroperasi sepenuhnya secara luring tanpa izin `INTERNET` maupun `ACCESS_NETWORK_STATE`, dan hanya meminta izin `POST_NOTIFICATIONS` secara opsional bila pengguna mengaktifkan pengingat kutipan harian.
 - Seluruh aset gambar yang diimpor ke dalam proyek desain disimpan di ruang penyimpanan privat aplikasi dan dibersihkan otomatis saat proyek dihapus.
 - Anda dapat menghapus seluruh data lokal kapan saja melalui pengaturan **Hapus Data Aplikasi** di sistem Android atau dengan mencopot pemasangan aplikasi.

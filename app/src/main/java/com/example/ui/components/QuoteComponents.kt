@@ -36,8 +36,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ads.findActivity
 import com.example.data.local.entity.QuoteEntity
+import com.example.util.findActivity
 import com.example.data.model.MainCategory
 import com.example.data.model.VerificationStatus
 import com.example.ui.theme.QuotesPakpakThemeTokens

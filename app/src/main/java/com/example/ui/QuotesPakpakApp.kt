@@ -72,7 +72,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
@@ -91,8 +90,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.example.ads.AdConfig
-import com.example.ads.findActivity
 import com.example.creator.CreatorLaunchBridge
 import com.example.creator.CreatorLaunchRequest
 import com.example.data.local.AppDatabase
@@ -298,9 +295,6 @@ fun QuotesPakpakApp(
         }
     )
 
-  val context = LocalContext.current
-  val isPrivacyOptionsRequired by AdConfig.isPrivacyOptionsRequired.collectAsStateWithLifecycle()
-
   val preferences by mainViewModel.preferences.collectAsStateWithLifecycle()
   val allQuotes by mainViewModel.allQuotes.collectAsStateWithLifecycle()
   val dailyQuote by mainViewModel.dailyQuote.collectAsStateWithLifecycle()
@@ -349,11 +343,6 @@ fun QuotesPakpakApp(
       snapshotFlow { isStartupReady }.first { it }
     }
     showSplash = false
-  }
-  LaunchedEffect(showSplash) {
-    if (!showSplash) {
-      AdConfig.gatherConsentAndInitialize(context.findActivity(), context)
-    }
   }
 
   QuotesPakpakTheme(themeMode = preferences.themeMode) {
@@ -753,14 +742,6 @@ fun QuotesPakpakApp(
                     umpamaPakpakCount = umpamaPakpakCount,
                     pantunPakpakCount = pantunPakpakCount,
                     dedupReport = dedupReport,
-                    isAdPrivacyOptionsRequired = isPrivacyOptionsRequired,
-                    onOpenAdPrivacyOptions = {
-                      AdConfig.showPrivacyOptionsForm(context.findActivity()) { err ->
-                        if (!err.isNullOrBlank()) {
-                          showMessage(err)
-                        }
-                      }
-                    },
                     onSetDailyNotificationEnabled = {
                       mainViewModel.setDailyNotificationEnabled(it)
                     },

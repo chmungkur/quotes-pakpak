@@ -82,8 +82,6 @@ fun SettingsScreen(
   umpamaPakpakCount: Int,
   pantunPakpakCount: Int,
   dedupReport: DeduplicationAuditReport?,
-  isAdPrivacyOptionsRequired: Boolean = false,
-  onOpenAdPrivacyOptions: () -> Unit = {},
   onSetDailyNotificationEnabled: (Boolean) -> Unit,
   onSetDailyNotificationTime: (Int, Int) -> Unit,
   onSetThemeMode: (ThemeMode) -> Unit = {},
@@ -274,68 +272,6 @@ fun SettingsScreen(
             )
           }
 
-          if (isAdPrivacyOptionsRequired) {
-            if (isAdPrivacyOptionsRequired) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-            Row(
-              modifier =
-                Modifier.fillMaxWidth()
-                  .heightIn(min = 56.dp)
-                  .clickable { onOpenAdPrivacyOptions() }
-                  .padding(horizontal = 16.dp, vertical = 12.dp)
-                  .testTag("settings_ad_privacy_options_btn"),
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Icon(
-                imageVector = Icons.Filled.PrivacyTip,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.secondary,
-              )
-              Spacer(Modifier.width(12.dp))
-              Column(modifier = Modifier.weight(1f)) {
-                Text(
-                  "Opsi Privasi Iklan",
-                  style = MaterialTheme.typography.bodyLarge,
-                  fontWeight = FontWeight.Medium,
-                )
-                Text(
-                  "Tinjau atau ubah persetujuan privasi iklan Google AdMob.",
-                  style = MaterialTheme.typography.bodySmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-              }
-            }
-          }
-          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-            Row(
-              modifier =
-                Modifier.fillMaxWidth()
-                  .heightIn(min = 56.dp)
-                  .clickable { onOpenAdPrivacyOptions() }
-                  .padding(horizontal = 16.dp, vertical = 12.dp)
-                  .testTag("settings_ad_privacy_options_btn"),
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Icon(
-                imageVector = Icons.Filled.PrivacyTip,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.secondary,
-              )
-              Spacer(Modifier.width(12.dp))
-              Column(modifier = Modifier.weight(1f)) {
-                Text(
-                  "Opsi Privasi Iklan",
-                  style = MaterialTheme.typography.bodyLarge,
-                  fontWeight = FontWeight.Medium,
-                )
-                Text(
-                  "Tinjau atau ubah persetujuan privasi iklan Google AdMob.",
-                  style = MaterialTheme.typography.bodySmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-              }
-            }
-          }
           HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
 
           Row(
@@ -569,12 +505,12 @@ fun SettingsScreen(
             style = MaterialTheme.typography.bodySmall,
           )
           Text(
-            "3. Layanan Iklan (AdMob)",
+            "3. 100% Luring & Bebas Iklan",
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
           )
           Text(
-            "Iklan dikelola oleh Google Mobile Ads (AdMob) untuk mendukung pemeliharaan aplikasi gratis tanpa mengganggu fungsi editor maupun membaca luring.",
+            "Seluruh fitur membaca, pengingat harian, dan Studio Karya beroperasi secara luring di perangkat Anda tanpa iklan dan tanpa pelacakan pihak ketiga.",
             style = MaterialTheme.typography.bodySmall,
           )
         }

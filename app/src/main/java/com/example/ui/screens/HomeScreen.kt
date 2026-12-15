@@ -88,7 +88,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.ads.PakpakBannerAdSlot
 import com.example.data.local.entity.QuoteEntity
 import com.example.data.model.MainCategory
 import com.example.data.model.MoodType
@@ -946,14 +945,6 @@ fun HomeScreen(
           modifier = Modifier.animateItem(),
         )
       }
-    }
-
-    // 8. Non-intrusive bottom Banner Ad
-    item {
-      PakpakBannerAdSlot(
-        adSlotKey = "home_bottom_banner",
-        modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
-      )
     }
   }
 }

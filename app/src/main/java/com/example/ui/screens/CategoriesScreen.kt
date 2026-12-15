@@ -39,12 +39,8 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -53,9 +49,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ads.AdConfig
-import com.example.ads.AdPlacementPlanner
-import com.example.ads.PakpakNativeAdCard
 import com.example.data.local.entity.QuoteEntity
 import com.example.data.model.MainCategory
 import com.example.ui.components.PakpakAnimatedEntrance
@@ -64,7 +57,6 @@ import com.example.ui.components.QuoteActionHelper
 import com.example.ui.components.QuoteCard
 import com.example.ui.components.pakpakPressFeedback
 import com.example.ui.components.rememberReduceMotion
-import kotlin.random.Random
 
 @Composable
 fun CategoriesScreen(
@@ -79,13 +71,8 @@ fun CategoriesScreen(
   onToggleFavorite: (QuoteEntity) -> Unit,
   onShowMessage: (String) -> Unit,
 ) {
-  var categoryVisitEpoch by rememberSaveable { mutableIntStateOf(Random.nextInt(1, 10_000)) }
   val context = LocalContext.current
   val reduceMotion = rememberReduceMotion()
-
-  LaunchedEffect(Unit) {
-    AdConfig.ensureNativePoolWarmed(context)
-  }
 
   Column(modifier = Modifier.fillMaxSize().testTag("categories_screen")) {
     Column(modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 6.dp)) {
@@ -122,8 +109,6 @@ fun CategoriesScreen(
             onClick = {
               if (selectedMain != category) {
                 onSelectMain(category)
-                categoryVisitEpoch++
-                AdConfig.nativeAdPool.advanceCursor()
               }
             },
             shape = SegmentedButtonDefaults.itemShape(index = index, count = MainCategory.entries.size),
@@ -174,13 +159,6 @@ fun CategoriesScreen(
           MainCategory.QUOTES_PAKPAK -> quotesList
           MainCategory.UMPAMA_PAKPAK -> umpamaList
           MainCategory.PANTUN_PAKPAK -> pantunList
-        }
-      val categoryAdSlots =
-        remember(activeMain, activeItems.size, categoryVisitEpoch) {
-          AdPlacementPlanner.computeNativeSlots(
-            itemCount = activeItems.size,
-            seed = activeMain.code.hashCode().toLong() * 31L + categoryVisitEpoch,
-          )
         }
 
       if (activeItems.isEmpty()) {
@@ -270,31 +248,21 @@ fun CategoriesScreen(
             }
           }
 
-          itemsIndexed(activeItems, key = { _, q -> q.id }) { index, quote ->
-            Column(modifier = Modifier.fillMaxWidth().animateItem()) {
-              QuoteCard(
-                quote = quote,
-                fontScale = 1.0f,
-                showTranslation = true,
-                onClick = { onOpenQuoteDetail(quote.id) },
-                onToggleFavorite = { onToggleFavorite(quote) },
-                onCopy = {
-                  QuoteActionHelper.copyQuoteToClipboard(context, quote)
-                  onShowMessage("Teks disalin ke papan klip")
-                },
-                onShare = { QuoteActionHelper.shareQuoteText(context, quote) },
-                onCreatePoster = { onOpenPoster(quote.id) },
-              )
-              val slotOrdinal = categoryAdSlots[index]
-              if (slotOrdinal != null) {
-                Spacer(Modifier.height(12.dp))
-                PakpakNativeAdCard(
-                  slotKey = "cat_${activeMain.code}",
-                  slotOrdinal = slotOrdinal,
-                  visitEpoch = categoryVisitEpoch,
-                )
-              }
-            }
+          itemsIndexed(activeItems, key = { _, q -> q.id }) { _, quote ->
+            QuoteCard(
+              quote = quote,
+              fontScale = 1.0f,
+              showTranslation = true,
+              onClick = { onOpenQuoteDetail(quote.id) },
+              onToggleFavorite = { onToggleFavorite(quote) },
+              onCopy = {
+                QuoteActionHelper.copyQuoteToClipboard(context, quote)
+                onShowMessage("Teks disalin ke papan klip")
+              },
+              onShare = { QuoteActionHelper.shareQuoteText(context, quote) },
+              onCreatePoster = { onOpenPoster(quote.id) },
+              modifier = Modifier.fillMaxWidth().animateItem(),
+            )
           }
 
           item(key = "footer_studio_${activeMain.code}") {

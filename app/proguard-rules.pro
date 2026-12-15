@@ -13,10 +13,6 @@
 -keep @androidx.room.Entity class * { *; }
 -dontwarn androidx.room.paging.**
 
-# Keep Google Mobile Ads (AdMob) entry points
--keep public class com.google.android.gms.ads.MobileAds { public *; }
--dontwarn com.google.android.gms.ads.**
-
 # Keep Moshi KotlinJsonAdapterFactory & DesignProject DTO classes under R8
 -keep class kotlin.Metadata { *; }
 -keep class com.example.creator.DesignProjectRecord { *; }
