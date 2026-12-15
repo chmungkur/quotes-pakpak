@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<full-backup-content>
-    <include domain="database" path="quotes_pakpak.db" />
-    <include domain="file" path="datastore/quotes_pakpak_prefs.preferences_pb" />
-</full-backup-content>

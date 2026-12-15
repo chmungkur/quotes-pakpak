@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <style name="Theme.QuotesPakpak" parent="android:Theme.DeviceDefault.NoActionBar">
-        <item name="android:windowBackground">@color/pakpak_obsidian</item>
-        <item name="android:windowSplashScreenBackground">@color/pakpak_obsidian</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
-        <item name="android:windowSplashScreenIconBackgroundColor">@color/pakpak_obsidian</item>
-    </style>
-</resources>
