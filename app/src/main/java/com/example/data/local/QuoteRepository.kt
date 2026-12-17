@@ -2,26 +2,73 @@ package com.example.data.local
 
 import com.example.data.local.dao.FolderWithCount
 import com.example.data.local.dao.QuoteDao
+import com.example.data.local.dao.QuoteSnippet
 import com.example.data.local.dao.SubCategoryCount
 import com.example.data.local.entity.FavoriteFolderEntity
 import com.example.data.local.entity.QuoteEntity
-import com.example.data.local.entity.QuoteFolderCrossRefEntity
 import com.example.data.model.MainCategory
 import com.example.data.model.MoodType
 import com.example.data.model.SubCategory
 import com.example.data.preferences.UserPreferencesRepository
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 class QuoteRepository(
   private val quoteDao: QuoteDao,
   private val prefsRepository: UserPreferencesRepository? = null,
 ) {
+
+  private data class IndexedSearchQuote(
+    val quote: QuoteEntity,
+    val pakpakLower: String,
+    val indoLower: String,
+    val titleLower: String,
+    val keywordsLower: String,
+    val mainNameLower: String,
+    val subNameLower: String,
+    val searchableLower: String,
+  )
+
+  @Volatile private var cachedIndexPair: Pair<List<QuoteEntity>, List<IndexedSearchQuote>>? = null
+
+  private fun getOrBuildSearchIndex(list: List<QuoteEntity>): List<IndexedSearchQuote> {
+    val currentCache = cachedIndexPair
+    if (currentCache != null && currentCache.first === list) {
+      return currentCache.second
+    }
+    val built =
+      list.map { quote ->
+        val mainNameLower = MainCategory.fromCode(quote.mainCategory).displayName.lowercase()
+        val subNameLower = SubCategory.fromCode(quote.subCategory).displayName.lowercase()
+        val pakpakLower = quote.pakpakText.lowercase()
+        val indoLower = quote.indonesianTranslation.lowercase()
+        val titleLower = quote.title.lowercase()
+        val keywordsLower = quote.keywords.lowercase()
+        val meaningLower = quote.meaningExplanation.lowercase()
+        IndexedSearchQuote(
+          quote = quote,
+          pakpakLower = pakpakLower,
+          indoLower = indoLower,
+          titleLower = titleLower,
+          keywordsLower = keywordsLower,
+          mainNameLower = mainNameLower,
+          subNameLower = subNameLower,
+          searchableLower = "$pakpakLower $indoLower $titleLower $keywordsLower $mainNameLower $subNameLower $meaningLower",
+        )
+      }
+    cachedIndexPair = list to built
+    return built
+  }
 
   val allQuotes: Flow<List<QuoteEntity>> = quoteDao.observeAllQuotes()
   val favoriteQuotes: Flow<List<QuoteEntity>> = quoteDao.observeFavorites()
@@ -41,103 +88,101 @@ class QuoteRepository(
 
   suspend fun ensureSeeded(): DeduplicationAuditReport =
     withContext(Dispatchers.IO) {
-      val (deduped, report) = PakpakCorpusSeed.deduplicatedSeed()
-      val fingerprint = PakpakCorpusSeed.corpusFingerprint()
-      if (prefsRepository != null) {
-        val savedFingerprint = prefsRepository.getSeedFingerprint()
-        if (savedFingerprint == fingerprint && quoteDao.getTotalCountOnce() == deduped.size) {
-          return@withContext report
-        }
-      }
-
-      val existing = quoteDao.getAllQuotesOnce()
-      if (existing.isEmpty()) {
-        quoteDao.insertQuotesIgnore(deduped)
-        prefsRepository?.saveSeedFingerprint(fingerprint)
-        return@withContext report
-      }
-
-      val dedupedIds = deduped.asSequence().map { it.id }.toHashSet()
-      val removedSeedIds =
-        existing
-          .asSequence()
-          .filter {
-            it.id !in dedupedIds &&
-              (it.id.startsWith("pantun_") ||
-                it.id.startsWith("umpama_") ||
-                it.id.startsWith("quote_") ||
-                it.id.startsWith("local_contrib_"))
+      seedMutex.withLock {
+        val (deduped, report) = PakpakCorpusSeed.deduplicatedSeed()
+        val fingerprint = PakpakCorpusSeed.corpusFingerprint()
+        if (prefsRepository != null) {
+          val savedFingerprint = prefsRepository.getSeedFingerprint()
+          if (savedFingerprint == fingerprint && quoteDao.getTotalCountOnce() == deduped.size) {
+            return@withLock report
           }
-          .map { it.id }
-          .toList()
-      if (removedSeedIds.isNotEmpty()) {
-        removedSeedIds.forEach { quoteDao.deleteQuoteById(it) }
-      }
-
-      val remainingExisting =
-        if (removedSeedIds.isEmpty()) existing
-        else {
-          val removedSet = removedSeedIds.toHashSet()
-          existing.filterNot { it.id in removedSet }
         }
-      val existingById = remainingExisting.associateBy { it.id }
 
-      // Update metadata/text on bundled entries safely without wiping isFavorite or folder links
-      val metadataUpdates = mutableListOf<QuoteEntity>()
-      val toInsert = mutableListOf<QuoteEntity>()
+        val existing = quoteDao.getAllQuotesOnce()
+        if (existing.isEmpty()) {
+          quoteDao.insertQuotesIgnore(deduped)
+          prefsRepository?.saveSeedFingerprint(fingerprint)
+          return@withLock report
+        }
 
-      for (candidate in deduped) {
-        val current = existingById[candidate.id]
-        if (current != null) {
-          val needsBundledContentSync =
-            current.mainCategory != candidate.mainCategory ||
-              current.subCategory != candidate.subCategory ||
-              current.title != candidate.title ||
-              current.pakpakText != candidate.pakpakText ||
-              current.indonesianTranslation != candidate.indonesianTranslation ||
-              current.meaningExplanation != candidate.meaningExplanation ||
-              current.normalizedKey != candidate.normalizedKey
-          if (current.keywords != candidate.keywords ||
-            current.moodTags != candidate.moodTags ||
-            needsBundledContentSync
-          ) {
-            metadataUpdates.add(
-              current.copy(
-                mainCategory = candidate.mainCategory,
-                subCategory = candidate.subCategory,
-                title = candidate.title,
-                pakpakText = candidate.pakpakText,
-                indonesianTranslation = candidate.indonesianTranslation,
-                meaningExplanation = candidate.meaningExplanation,
-                keywords = candidate.keywords,
-                moodTags = candidate.moodTags,
-                normalizedKey = candidate.normalizedKey,
+        val dedupedIds = deduped.asSequence().map { it.id }.toHashSet()
+        val removedSeedIds =
+          existing
+            .asSequence()
+            .filter {
+              it.id !in dedupedIds &&
+                (it.id.startsWith("pantun_") ||
+                  it.id.startsWith("umpama_") ||
+                  it.id.startsWith("quote_") ||
+                  it.id.startsWith("local_contrib_"))
+            }
+            .map { it.id }
+            .toList()
+
+        val remainingExisting =
+          if (removedSeedIds.isEmpty()) existing
+          else {
+            val removedSet = removedSeedIds.toHashSet()
+            existing.filterNot { it.id in removedSet }
+          }
+        val existingById = remainingExisting.associateBy { it.id }
+
+        // Update metadata/text on bundled entries safely without wiping isFavorite or folder links
+        val metadataUpdates = mutableListOf<QuoteEntity>()
+        val toInsert = mutableListOf<QuoteEntity>()
+
+        for (candidate in deduped) {
+          val current = existingById[candidate.id]
+          if (current != null) {
+            val needsBundledContentSync =
+              current.mainCategory != candidate.mainCategory ||
+                current.subCategory != candidate.subCategory ||
+                current.title != candidate.title ||
+                current.pakpakText != candidate.pakpakText ||
+                current.indonesianTranslation != candidate.indonesianTranslation ||
+                current.meaningExplanation != candidate.meaningExplanation ||
+                current.normalizedKey != candidate.normalizedKey
+            if (current.keywords != candidate.keywords ||
+              current.moodTags != candidate.moodTags ||
+              needsBundledContentSync
+            ) {
+              metadataUpdates.add(
+                current.copy(
+                  mainCategory = candidate.mainCategory,
+                  subCategory = candidate.subCategory,
+                  title = candidate.title,
+                  pakpakText = candidate.pakpakText,
+                  indonesianTranslation = candidate.indonesianTranslation,
+                  meaningExplanation = candidate.meaningExplanation,
+                  keywords = candidate.keywords,
+                  moodTags = candidate.moodTags,
+                  normalizedKey = candidate.normalizedKey,
+                )
               )
-            )
-          }
-        } else {
-          val dupStatus =
-            QuoteDeduplicator.checkCandidate(
-              candidate.pakpakText,
-              candidate.indonesianTranslation,
-              remainingExisting,
-            )
-          if (dupStatus !is DuplicationStatus.ExactDuplicate &&
-            dupStatus !is DuplicationStatus.NearTextDuplicate
-          ) {
-            toInsert.add(candidate)
+            }
+          } else {
+            val dupStatus =
+              QuoteDeduplicator.checkCandidate(
+                candidate.pakpakText,
+                candidate.indonesianTranslation,
+                remainingExisting,
+              )
+            if (dupStatus !is DuplicationStatus.ExactDuplicate &&
+              dupStatus !is DuplicationStatus.NearTextDuplicate
+            ) {
+              toInsert.add(candidate)
+            }
           }
         }
-      }
 
-      if (toInsert.isNotEmpty()) {
-        quoteDao.insertQuotesIgnore(toInsert)
+        quoteDao.syncBundledSeedChanges(
+          removedSeedIds = removedSeedIds,
+          toInsert = toInsert,
+          metadataUpdates = metadataUpdates,
+        )
+        prefsRepository?.saveSeedFingerprint(fingerprint)
+        report
       }
-      if (metadataUpdates.isNotEmpty()) {
-        quoteDao.upsertQuotes(metadataUpdates)
-      }
-      prefsRepository?.saveSeedFingerprint(fingerprint)
-      report
     }
 
   fun observeByMainCategory(mainCategory: MainCategory): Flow<List<QuoteEntity>> =
@@ -149,11 +194,21 @@ class QuoteRepository(
   fun observeByMood(mood: MoodType): Flow<List<QuoteEntity>> =
     allQuotes.map { quotes ->
       quotes.filter { quote ->
-        val tags = quote.moodTags.split(",").map { it.trim() }.filter { it.isNotEmpty() }
         val sub = SubCategory.fromCode(quote.subCategory)
-        mood.code in tags || sub in mood.relatedSubCategories
+        sub in mood.relatedSubCategories || hasMoodTag(quote.moodTags, mood.code)
       }
     }.flowOn(Dispatchers.Default)
+
+  suspend fun getVerifiedCountOnce(): Int = quoteDao.getVerifiedCountOnce()
+
+  suspend fun getVerifiedQuoteAtOffset(offset: Int): QuoteEntity? =
+    quoteDao.getVerifiedQuoteAtOffset(offset)
+
+  suspend fun getVerifiedSnippetById(id: String): QuoteSnippet? =
+    quoteDao.getVerifiedSnippetById(id)
+
+  suspend fun getVerifiedSnippetAtOffset(offset: Int): QuoteSnippet? =
+    quoteDao.getVerifiedSnippetAtOffset(offset)
 
   fun observeQuoteById(id: String): Flow<QuoteEntity?> = quoteDao.observeQuoteById(id)
 
@@ -212,36 +267,30 @@ class QuoteRepository(
   fun searchQuotes(query: String, mainFilter: MainCategory? = null): Flow<List<QuoteEntity>> {
     val trimmed = query.trim().lowercase()
     return allQuotes.map { list ->
-      val filteredByMain =
-        if (mainFilter == null) list else list.filter { it.mainCategory == mainFilter.code }
-      if (trimmed.isEmpty()) return@map filteredByMain
+      if (trimmed.isEmpty()) {
+        return@map if (mainFilter == null) list else list.filter { it.mainCategory == mainFilter.code }
+      }
 
-      val queryTokens = trimmed.split(Regex("\\s+")).filter { it.isNotBlank() }
-      filteredByMain
-        .mapNotNull { quote ->
-          val mainName = MainCategory.fromCode(quote.mainCategory).displayName.lowercase()
-          val subName = SubCategory.fromCode(quote.subCategory).displayName.lowercase()
-          val pakpakLower = quote.pakpakText.lowercase()
-          val indoLower = quote.indonesianTranslation.lowercase()
-          val titleLower = quote.title.lowercase()
-          val keywordsLower = quote.keywords.lowercase()
-          val meaningLower = quote.meaningExplanation.lowercase()
-
-          val searchable =
-            "$pakpakLower $indoLower $titleLower $keywordsLower $mainName $subName $meaningLower"
-          val matchesAll = queryTokens.all { token -> searchable.contains(token) }
+      val indexed = getOrBuildSearchIndex(list)
+      val queryTokens = trimmed.split(WHITESPACE_REGEX).filter { it.isNotBlank() }
+      indexed
+        .asSequence()
+        .filter { mainFilter == null || it.quote.mainCategory == mainFilter.code }
+        .mapNotNull { entry ->
+          val matchesAll = queryTokens.all { token -> entry.searchableLower.contains(token) }
           if (!matchesAll) return@mapNotNull null
 
           var score = 0
-          if (pakpakLower.contains(trimmed)) score += 10
-          if (titleLower.contains(trimmed)) score += 8
-          if (indoLower.contains(trimmed)) score += 6
-          if (keywordsLower.contains(trimmed)) score += 5
-          if (subName.contains(trimmed) || mainName.contains(trimmed)) score += 4
-          quote to score
+          if (entry.pakpakLower.contains(trimmed)) score += 10
+          if (entry.titleLower.contains(trimmed)) score += 8
+          if (entry.indoLower.contains(trimmed)) score += 6
+          if (entry.keywordsLower.contains(trimmed)) score += 5
+          if (entry.subNameLower.contains(trimmed) || entry.mainNameLower.contains(trimmed)) score += 4
+          entry.quote to score
         }
         .sortedByDescending { it.second }
         .map { it.first }
+        .toList()
     }.flowOn(Dispatchers.Default)
   }
 
@@ -278,11 +327,40 @@ class QuoteRepository(
   }
 
   suspend fun setQuoteFolderMembership(folderId: Long, quoteId: String, include: Boolean) {
-    if (include) {
-      quoteDao.updateFavorite(quoteId, true)
-      quoteDao.addQuoteToFolder(QuoteFolderCrossRefEntity(folderId = folderId, quoteId = quoteId))
-    } else {
-      quoteDao.removeQuoteFromFolder(folderId = folderId, quoteId = quoteId)
+    quoteDao.setQuoteFolderMembership(folderId = folderId, quoteId = quoteId, include = include)
+  }
+
+  companion object {
+    private val seedMutex = Mutex()
+    private val WHITESPACE_REGEX = Regex("\\s+")
+    private val dateKeyFormatter =
+      object : ThreadLocal<SimpleDateFormat>() {
+        override fun initialValue(): SimpleDateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+      }
+
+    fun formatTodayDateKey(nowMs: Long = System.currentTimeMillis()): String {
+      return requireNotNull(dateKeyFormatter.get()).format(Date(nowMs))
+    }
+
+    internal fun hasMoodTag(csvTags: String, targetCode: String): Boolean {
+      var start = 0
+      val len = csvTags.length
+      while (start <= len) {
+        val comma = csvTags.indexOf(',', start)
+        val end = if (comma == -1) len else comma
+        var trimStart = start
+        var trimEnd = end
+        while (trimStart < trimEnd && csvTags[trimStart].isWhitespace()) trimStart++
+        while (trimEnd > trimStart && csvTags[trimEnd - 1].isWhitespace()) trimEnd--
+        if (trimEnd - trimStart == targetCode.length &&
+          csvTags.regionMatches(trimStart, targetCode, 0, targetCode.length)
+        ) {
+          return true
+        }
+        if (comma == -1) break
+        start = comma + 1
+      }
+      return false
     }
   }
 }

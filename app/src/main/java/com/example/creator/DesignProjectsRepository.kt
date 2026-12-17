@@ -1,9 +1,12 @@
 package com.example.creator
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import androidx.core.graphics.get
+import androidx.core.graphics.scale
 import com.squareup.moshi.JsonAdapter
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
@@ -496,9 +499,10 @@ class DesignProjectsRepository(context: Context) {
       )
     val outFile = File(projectsDir, "$safeId.json")
     val tempFile = File(projectsDir, "$safeId.json.tmp")
-    tempFile.writeText(DesignProjectSerializer.toJson(updated))
+    val jsonText = DesignProjectSerializer.toJson(updated)
+    tempFile.writeText(jsonText)
     if (!tempFile.renameTo(outFile)) {
-      outFile.writeText(tempFile.readText())
+      outFile.writeText(jsonText)
       tempFile.delete()
     }
 
@@ -631,7 +635,7 @@ class DesignProjectsRepository(context: Context) {
     while (y < h) {
       var x = 0
       while (x < w) {
-        if ((bitmap.getPixel(x, y) ushr 24) < 250) {
+        if ((bitmap[x, y] ushr 24) < 250) {
           return true
         }
         x += stepX
@@ -674,7 +678,7 @@ class DesignProjectsRepository(context: Context) {
             val outW = (decoded.width * scale).toInt().coerceAtLeast(1)
             val outH = (decoded.height * scale).toInt().coerceAtLeast(1)
             val finalBmp =
-              if (scale < 0.99f) Bitmap.createScaledBitmap(decoded, outW, outH, true) else decoded
+              if (scale < 0.99f) decoded.scale(outW, outH, true) else decoded
             try {
               val keepAlphaPng = hasAnyTransparentPixel(finalBmp)
               val ext = if (keepAlphaPng) "png" else "jpg"
@@ -703,7 +707,9 @@ class DesignProjectsRepository(context: Context) {
   companion object {
     private val sharedIoMutex = Mutex()
 
-    @Volatile private var instance: DesignProjectsRepository? = null
+    @SuppressLint("StaticFieldLeak")
+    @Volatile
+    private var instance: DesignProjectsRepository? = null
 
     fun getInstance(context: Context): DesignProjectsRepository {
       return instance

@@ -8,9 +8,6 @@ import com.example.BuildConfig
 import com.example.data.local.AppDatabase
 import com.example.data.local.QuoteRepository
 import com.example.data.preferences.UserPreferencesRepository
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -41,21 +38,27 @@ class DailyQuoteNotificationReceiver : BroadcastReceiver() {
           }
 
           val db = AppDatabase.getInstance(appContext)
-          val repo = QuoteRepository(db.quoteDao(), prefsRepo)
+          val dao = db.quoteDao()
+          val repo = QuoteRepository(dao, prefsRepo)
           repo.ensureSeeded()
-          val quotes = db.quoteDao().getVerifiedQuotesOnce()
-          if (quotes.isEmpty()) return@withTimeoutOrNull
+          val totalVerified = dao.getVerifiedCountOnce()
+          if (totalVerified <= 0) return@withTimeoutOrNull
 
-          val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+          val today = QuoteRepository.formatTodayDateKey()
           val daily =
             if (prefs.dailyQuoteDate == today && prefs.dailyQuoteId.isNotBlank()) {
-              quotes.firstOrNull { it.id == prefs.dailyQuoteId } ?: quotes.first()
+              dao.getVerifiedSnippetById(prefs.dailyQuoteId) ?: dao.getVerifiedSnippetAtOffset(0)
             } else {
               val daySeed =
                 today.hashCode().let { if (it == Int.MIN_VALUE) 0 else kotlin.math.abs(it) }
-              quotes[daySeed % quotes.size]
-            }
-          QuotesNotificationHelper.showDailyQuoteNotification(appContext, daily)
+              dao.getVerifiedSnippetAtOffset(daySeed % totalVerified)
+            } ?: return@withTimeoutOrNull
+          QuotesNotificationHelper.showDailyQuoteNotification(
+            context = appContext,
+            quoteId = daily.id,
+            pakpakText = daily.pakpakText,
+            indonesianTranslation = daily.indonesianTranslation,
+          )
         }
       } catch (e: Exception) {
         if (BuildConfig.DEBUG) {

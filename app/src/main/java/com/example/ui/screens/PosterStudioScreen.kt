@@ -86,6 +86,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -98,6 +99,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -185,12 +188,12 @@ fun PosterStudioScreen(
   }
 
   var showBottomWatermark by rememberSaveable { mutableStateOf(false) }
-  var customPhotoUri by remember { mutableStateOf<Uri?>(null) }
+  var customPhotoUri by rememberSaveable { mutableStateOf<Uri?>(null) }
 
   // Local non-destructive poster text overrides (never alters Room database)
-  var localPakpakText by remember(activeQuote?.id) { mutableStateOf(activeQuote?.pakpakText.orEmpty()) }
-  var localIndoText by remember(activeQuote?.id) { mutableStateOf(activeQuote?.indonesianTranslation.orEmpty()) }
-  var localLabelText by remember(activeQuote?.id) {
+  var localPakpakText by rememberSaveable(activeQuote?.id) { mutableStateOf(activeQuote?.pakpakText.orEmpty()) }
+  var localIndoText by rememberSaveable(activeQuote?.id) { mutableStateOf(activeQuote?.indonesianTranslation.orEmpty()) }
+  var localLabelText by rememberSaveable(activeQuote?.id) {
     mutableStateOf(activeQuote?.let { MainCategory.fromCode(it.mainCategory).displayName }.orEmpty())
   }
 
@@ -204,6 +207,17 @@ fun PosterStudioScreen(
   // Safe ImageBitmap state: never manually call .recycle() on bitmaps drawn by Compose / RenderThread
   var previewImageBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
   var isRenderingPreview by remember { mutableStateOf(false) }
+  var resumeRenderTick by remember { mutableIntStateOf(0) }
+
+  LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+    previewImageBitmap = null
+  }
+
+  LifecycleEventEffect(Lifecycle.Event.ON_START) {
+    if (previewImageBitmap == null) {
+      resumeRenderTick++
+    }
+  }
 
   DisposableEffect(Unit) {
     onDispose {
@@ -418,7 +432,7 @@ fun PosterStudioScreen(
           customPhotoUri = customPhotoUri,
         )
 
-      LaunchedEffect(renderConfig) {
+      LaunchedEffect(renderConfig, resumeRenderTick) {
         if (previewImageBitmap != null) {
           delay(45L)
         }

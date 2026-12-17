@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.snap
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -53,6 +55,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -76,18 +79,20 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.util.BitmapMemoryCache
 import com.example.data.local.entity.QuoteEntity
 import com.example.data.model.MainCategory
 import com.example.data.model.MoodType
@@ -149,6 +154,25 @@ fun HomeScreen(
     // 1. Branded Pakpak Cultural Hero Header with QUOTES PAKPAK Logo
     item {
       PakpakAnimatedEntrance(reduceMotion = reduceMotion) {
+        val heroBitmap =
+          remember(context) {
+            BitmapMemoryCache.getOrDecodeSampledResource(
+              context = context,
+              resId = R.drawable.img_pakpak_hero,
+              reqWidthPx = 640,
+              reqHeightPx = 360,
+              preferredConfig = Bitmap.Config.RGB_565,
+            )?.asImageBitmap()
+          }
+        val emblemBitmap =
+          remember(context) {
+            BitmapMemoryCache.getOrDecodeSampledResource(
+              context = context,
+              resId = R.drawable.ic_pakpak_emblem,
+              reqWidthPx = 192,
+              reqHeightPx = 192,
+            )?.asImageBitmap()
+          }
         Card(
           modifier = Modifier.fillMaxWidth(),
           shape = RoundedCornerShape(20.dp),
@@ -158,12 +182,14 @@ fun HomeScreen(
           modifier =
             Modifier.fillMaxWidth().height(IntrinsicSize.Min).defaultMinSize(minHeight = 166.dp)
         ) {
-          Image(
-            painter = painterResource(id = R.drawable.img_pakpak_hero),
-            contentDescription = "Latar Budaya Tanah Pakpak",
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.matchParentSize(),
-          )
+          if (heroBitmap != null) {
+            Image(
+              bitmap = heroBitmap,
+              contentDescription = "Latar Budaya Tanah Pakpak",
+              contentScale = ContentScale.Crop,
+              modifier = Modifier.matchParentSize(),
+            )
+          }
           Box(
             modifier =
               Modifier.matchParentSize()
@@ -185,12 +211,14 @@ fun HomeScreen(
               modifier = Modifier.fillMaxWidth(),
               verticalAlignment = Alignment.CenterVertically,
             ) {
-              Image(
-                painter = painterResource(id = R.drawable.ic_pakpak_emblem),
-                contentDescription = "Logo QUOTES PAKPAK",
-                modifier = Modifier.size(48.dp).clip(CircleShape),
-                contentScale = ContentScale.Crop,
-              )
+              if (emblemBitmap != null) {
+                Image(
+                  bitmap = emblemBitmap,
+                  contentDescription = "Logo QUOTES PAKPAK",
+                  modifier = Modifier.size(48.dp).clip(CircleShape),
+                  contentScale = ContentScale.Crop,
+                )
+              }
               Spacer(Modifier.width(12.dp))
               Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -380,6 +408,37 @@ fun HomeScreen(
                 holdDurationMs = PakpakMotionSpec.SHARE_FEEDBACK_HOLD_MS,
                 reduceMotion = reduceMotion,
               )
+            val isDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
+            val accentGold = QuotesPakpakThemeTokens.semanticColors.accentGold
+            val primaryColor = MaterialTheme.colorScheme.primary
+            val cardGradientColors =
+              if (isDarkSurface) {
+                listOf(
+                  MaterialTheme.colorScheme.surfaceContainerHigh,
+                  MaterialTheme.colorScheme.surface,
+                  MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.48f),
+                )
+              } else {
+                listOf(
+                  MaterialTheme.colorScheme.surface,
+                  MaterialTheme.colorScheme.surfaceContainerLow,
+                  MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+                )
+              }
+            val cardBorderBrush =
+              Brush.linearGradient(
+                colors =
+                  listOf(
+                    accentGold.copy(alpha = if (isDarkSurface) 0.72f else 0.65f),
+                    primaryColor.copy(alpha = if (isDarkSurface) 0.65f else 0.50f),
+                    accentGold.copy(alpha = if (isDarkSurface) 0.35f else 0.38f),
+                  )
+              )
+            val secondaryBtnBg =
+              if (isDarkSurface) MaterialTheme.colorScheme.surfaceContainerHigh
+              else MaterialTheme.colorScheme.surface
+            val categoryDisplayName = MainCategory.fromCode(currentDaily.mainCategory).displayName
+
             Card(
               onClick = { onOpenQuoteDetail(currentDaily.id) },
               interactionSource = dailyInteraction,
@@ -391,147 +450,312 @@ fun HomeScreen(
                     pressedScale = 0.985f,
                   )
                   .testTag("daily_quote_card"),
-              shape = RoundedCornerShape(18.dp),
+              shape = RoundedCornerShape(20.dp),
               colors =
                 CardDefaults.cardColors(
-                  containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                  containerColor = MaterialTheme.colorScheme.surface,
                 ),
-              border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)),
+              border = BorderStroke(1.2.dp, cardBorderBrush),
               elevation = CardDefaults.cardElevation(defaultElevation = dailyElevation),
             ) {
               Column(modifier = Modifier.fillMaxWidth()) {
-                PakpakOlesBorder(modifier = Modifier.fillMaxWidth().height(6.dp))
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                  Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth(),
-                  ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                      Icon(
-                        imageVector = Icons.Filled.AutoAwesome,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp),
-                      )
-                      Spacer(Modifier.width(6.dp))
-                      Text(
-                        text = "QUOTES HARIAN",
-                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-                        color = MaterialTheme.colorScheme.primary,
-                      )
+                PakpakOlesBorder(modifier = Modifier.fillMaxWidth().height(7.dp))
+                Box(
+                  modifier =
+                    Modifier.fillMaxWidth().background(Brush.linearGradient(colors = cardGradientColors))
+                ) {
+                  // Subtle atmospheric glow & woven Pakpak lozenge watermark
+                  Canvas(modifier = Modifier.matchParentSize()) {
+                    val w = size.width
+                    val h = size.height
+                    drawCircle(
+                      brush =
+                        Brush.radialGradient(
+                          colors =
+                            listOf(
+                              accentGold.copy(alpha = if (isDarkSurface) 0.14f else 0.13f),
+                              Color.Transparent,
+                            ),
+                          center = Offset(w * 0.90f, h * 0.14f),
+                          radius = w * 0.55f,
+                        ),
+                      radius = w * 0.55f,
+                      center = Offset(w * 0.90f, h * 0.14f),
+                    )
+                    drawCircle(
+                      brush =
+                        Brush.radialGradient(
+                          colors =
+                            listOf(
+                              primaryColor.copy(alpha = if (isDarkSurface) 0.14f else 0.06f),
+                              Color.Transparent,
+                            ),
+                          center = Offset(w * 0.10f, h * 0.88f),
+                          radius = w * 0.48f,
+                        ),
+                      radius = w * 0.48f,
+                      center = Offset(w * 0.10f, h * 0.88f),
+                    )
+
+                    val wmCx = w * 0.88f
+                    val wmCy = h * 0.64f
+                    val wmRx = 46.dp.toPx()
+                    val wmRy = 46.dp.toPx()
+                    val wmColor = accentGold.copy(alpha = if (isDarkSurface) 0.09f else 0.10f)
+                    listOf(1f, 0.68f, 0.36f).forEach { scale ->
+                      val rx = wmRx * scale
+                      val ry = wmRy * scale
+                      val diamond =
+                        Path().apply {
+                          moveTo(wmCx, wmCy - ry)
+                          lineTo(wmCx + rx, wmCy)
+                          lineTo(wmCx, wmCy + ry)
+                          lineTo(wmCx - rx, wmCy)
+                          close()
+                        }
+                      drawPath(diamond, color = wmColor, style = Stroke(width = 1.2.dp.toPx()))
                     }
-                    PakpakSapoCrest(modifier = Modifier.size(24.dp))
                   }
 
-                  Spacer(Modifier.height(8.dp))
-                  Text(
-                    text = "“${currentDaily.pakpakText}”",
-                    style =
-                      MaterialTheme.typography.displaySmall.copy(
-                        fontSize = 18.5.sp,
-                        lineHeight = 25.sp,
-                      ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                  )
-                  if (currentDaily.indonesianTranslation.isNotBlank()) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                      text = currentDaily.indonesianTranslation,
-                      style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp, lineHeight = 19.sp),
-                      fontStyle = FontStyle.Italic,
-                      color = MaterialTheme.colorScheme.onSurfaceVariant,
-                      maxLines = 4,
-                      overflow = TextOverflow.Ellipsis,
-                    )
-                  }
-                  Spacer(Modifier.height(12.dp))
-                  Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                  ) {
-                    val copyBtnInteraction = remember { MutableInteractionSource() }
-                    FilledTonalButton(
-                      onClick = {
-                        dailyCopyCount++
-                        QuoteActionHelper.copyQuoteToClipboard(context, currentDaily)
-                        onShowMessage("Teks quotes harian disalin")
-                      },
-                      interactionSource = copyBtnInteraction,
-                      contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
-                      modifier =
-                        Modifier.weight(1f)
-                          .heightIn(min = 48.dp)
-                          .pakpakPressFeedback(copyBtnInteraction, reduceMotion, 0.96f)
-                          .testTag("daily_copy_btn"),
+                  Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
+                    Row(
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.SpaceBetween,
+                      modifier = Modifier.fillMaxWidth(),
                     ) {
-                      AnimatedContent(
-                        targetState = dailyCopiedFeedback,
-                        transitionSpec = {
-                          if (reduceMotion) fadeIn(snap()) togetherWith fadeOut(snap())
-                          else
-                            (fadeIn(tween(150)) + scaleIn(initialScale = 0.85f)) togetherWith
-                              (fadeOut(tween(110)) + scaleOut(targetScale = 0.85f))
-                        },
-                        label = "daily_copy_anim",
-                      ) { copied ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                      Surface(
+                        shape = RoundedCornerShape(50),
+                        color = primaryColor.copy(alpha = if (isDarkSurface) 0.24f else 0.10f),
+                        border =
+                          BorderStroke(
+                            1.dp,
+                            primaryColor.copy(alpha = if (isDarkSurface) 0.42f else 0.26f),
+                          ),
+                      ) {
+                        Row(
+                          modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                          verticalAlignment = Alignment.CenterVertically,
+                        ) {
                           Icon(
-                            imageVector = if (copied) Icons.Filled.Check else Icons.Filled.ContentCopy,
+                            imageVector = Icons.Filled.AutoAwesome,
                             contentDescription = null,
-                            tint =
-                              if (copied) QuotesPakpakThemeTokens.semanticColors.verified
-                              else MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.size(16.dp),
+                            tint = primaryColor,
+                            modifier = Modifier.size(14.dp),
                           )
-                          Spacer(Modifier.width(4.dp))
+                          Spacer(Modifier.width(5.dp))
                           Text(
-                            text = if (copied) "Disalin" else "Salin",
+                            text = "QUOTES HARIAN",
+                            style =
+                              MaterialTheme.typography.labelLarge.copy(
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.8.sp,
+                              ),
+                            color = primaryColor,
                             maxLines = 1,
                             softWrap = false,
+                          )
+                        }
+                      }
+
+                      Spacer(Modifier.width(8.dp))
+
+                      Row(
+                        modifier = Modifier.weight(1f, fill = false),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                      ) {
+                        Surface(
+                          modifier = Modifier.weight(1f, fill = false),
+                          shape = RoundedCornerShape(50),
+                          color = accentGold.copy(alpha = if (isDarkSurface) 0.16f else 0.14f),
+                          border = BorderStroke(0.8.dp, accentGold.copy(alpha = 0.38f)),
+                        ) {
+                          Text(
+                            text = categoryDisplayName,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (isDarkSurface) accentGold else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                          )
+                        }
+                        PakpakSapoCrest(
+                          modifier = Modifier.size(26.dp),
+                          crimsonColor = primaryColor,
+                          goldColor = accentGold,
+                          ivoryColor = MaterialTheme.colorScheme.surface,
+                        )
+                      }
+                    }
+
+                    Spacer(Modifier.height(14.dp))
+
+                    Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                      Box(
+                        modifier =
+                          Modifier.width(3.5.dp)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(50))
+                            .background(Brush.verticalGradient(listOf(primaryColor, accentGold)))
+                      )
+                      Spacer(Modifier.width(12.dp))
+                      Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                          text = "“${currentDaily.pakpakText}”",
+                          style =
+                            MaterialTheme.typography.displaySmall.copy(
+                              fontSize = 19.sp,
+                              lineHeight = 27.sp,
+                              fontWeight = FontWeight.SemiBold,
+                            ),
+                          color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        if (currentDaily.indonesianTranslation.isNotBlank()) {
+                          Spacer(Modifier.height(9.dp))
+                          Box(
+                            modifier =
+                              Modifier.width(32.dp)
+                                .height(2.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(
+                                  Brush.horizontalGradient(
+                                    listOf(accentGold, primaryColor.copy(alpha = 0.35f))
+                                  )
+                                )
+                          )
+                          Spacer(Modifier.height(7.dp))
+                          Text(
+                            text = currentDaily.indonesianTranslation,
+                            style =
+                              MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = 13.5.sp,
+                                lineHeight = 20.sp,
+                              ),
+                            fontStyle = FontStyle.Italic,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isDarkSurface) 0.82f else 0.76f),
+                            maxLines = 4,
                             overflow = TextOverflow.Ellipsis,
                           )
                         }
                       }
                     }
-                    val shareBtnInteraction = remember { MutableInteractionSource() }
-                    FilledTonalButton(
-                      onClick = {
-                        triggerDailyShare()
-                        QuoteActionHelper.shareQuoteText(context, currentDaily)
-                      },
-                      interactionSource = shareBtnInteraction,
-                      contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
-                      modifier =
-                        Modifier.weight(1f)
-                          .heightIn(min = 48.dp)
-                          .pakpakPressFeedback(shareBtnInteraction, reduceMotion, 0.96f)
-                          .testTag("daily_share_btn"),
-                    ) {
-                      AnimatedShareButtonContent(
-                        sharedRecently = dailySharedFeedback,
-                        iconSize = 16.dp,
-                        reduceMotion = reduceMotion,
-                      )
-                    }
-                    val posterBtnInteraction = remember { MutableInteractionSource() }
-                    Button(
-                      onClick = { onOpenPoster(currentDaily.id) },
-                      interactionSource = posterBtnInteraction,
-                      contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
-                      colors =
-                        ButtonDefaults.buttonColors(
-                          containerColor = MaterialTheme.colorScheme.primary
+
+                    Spacer(Modifier.height(14.dp))
+                    HorizontalDivider(
+                      thickness = 0.8.dp,
+                      color =
+                        MaterialTheme.colorScheme.outlineVariant.copy(
+                          alpha = if (isDarkSurface) 0.55f else 0.75f
                         ),
-                      modifier =
-                        Modifier.weight(1f)
-                          .heightIn(min = 48.dp)
-                          .pakpakPressFeedback(posterBtnInteraction, reduceMotion, 0.96f)
-                          .testTag("daily_poster_btn"),
+                    )
+                    Spacer(Modifier.height(12.dp))
+
+                    Row(
+                      modifier = Modifier.fillMaxWidth(),
+                      horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                      Icon(Icons.Filled.Image, null, modifier = Modifier.size(16.dp))
-                      Spacer(Modifier.width(4.dp))
-                      Text("Poster", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                      val copyBtnInteraction = remember { MutableInteractionSource() }
+                      FilledTonalButton(
+                        onClick = {
+                          dailyCopyCount++
+                          QuoteActionHelper.copyQuoteToClipboard(context, currentDaily)
+                          onShowMessage("Teks quotes harian disalin")
+                        },
+                        interactionSource = copyBtnInteraction,
+                        shape = RoundedCornerShape(12.dp),
+                        colors =
+                          ButtonDefaults.filledTonalButtonColors(
+                            containerColor = secondaryBtnBg,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                          ),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                        modifier =
+                          Modifier.weight(1f)
+                            .heightIn(min = 48.dp)
+                            .pakpakPressFeedback(copyBtnInteraction, reduceMotion, 0.96f)
+                            .testTag("daily_copy_btn"),
+                      ) {
+                        AnimatedContent(
+                          targetState = dailyCopiedFeedback,
+                          transitionSpec = {
+                            if (reduceMotion) fadeIn(snap()) togetherWith fadeOut(snap())
+                            else
+                              (fadeIn(tween(150)) + scaleIn(initialScale = 0.85f)) togetherWith
+                                (fadeOut(tween(110)) + scaleOut(targetScale = 0.85f))
+                          },
+                          label = "daily_copy_anim",
+                        ) { copied ->
+                          Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                              imageVector = if (copied) Icons.Filled.Check else Icons.Filled.ContentCopy,
+                              contentDescription = null,
+                              tint =
+                                if (copied) QuotesPakpakThemeTokens.semanticColors.verified
+                                else MaterialTheme.colorScheme.onSurface,
+                              modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                              text = if (copied) "Disalin" else "Salin",
+                              maxLines = 1,
+                              softWrap = false,
+                              overflow = TextOverflow.Ellipsis,
+                            )
+                          }
+                        }
+                      }
+                      val shareBtnInteraction = remember { MutableInteractionSource() }
+                      FilledTonalButton(
+                        onClick = {
+                          triggerDailyShare()
+                          QuoteActionHelper.shareQuoteText(context, currentDaily)
+                        },
+                        interactionSource = shareBtnInteraction,
+                        shape = RoundedCornerShape(12.dp),
+                        colors =
+                          ButtonDefaults.filledTonalButtonColors(
+                            containerColor = secondaryBtnBg,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                          ),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                        modifier =
+                          Modifier.weight(1f)
+                            .heightIn(min = 48.dp)
+                            .pakpakPressFeedback(shareBtnInteraction, reduceMotion, 0.96f)
+                            .testTag("daily_share_btn"),
+                      ) {
+                        AnimatedShareButtonContent(
+                          sharedRecently = dailySharedFeedback,
+                          idleContentColor = MaterialTheme.colorScheme.onSurface,
+                          iconSize = 16.dp,
+                          reduceMotion = reduceMotion,
+                        )
+                      }
+                      val posterBtnInteraction = remember { MutableInteractionSource() }
+                      Button(
+                        onClick = { onOpenPoster(currentDaily.id) },
+                        interactionSource = posterBtnInteraction,
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                        colors =
+                          ButtonDefaults.buttonColors(
+                            containerColor = primaryColor,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                          ),
+                        modifier =
+                          Modifier.weight(1f)
+                            .heightIn(min = 48.dp)
+                            .pakpakPressFeedback(posterBtnInteraction, reduceMotion, 0.96f)
+                            .testTag("daily_poster_btn"),
+                      ) {
+                        Icon(Icons.Filled.Image, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Poster", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                      }
                     }
                   }
                 }
@@ -713,13 +937,14 @@ fun HomeScreen(
         )
         Spacer(Modifier.height(8.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          items(MoodType.entries) { mood ->
+          items(MoodType.entries, key = { it.code }, contentType = { "mood_chip" }) { mood ->
             val moodInteraction = remember { MutableInteractionSource() }
             Surface(
               onClick = { onOpenMood(mood) },
               interactionSource = moodInteraction,
               modifier =
-                Modifier.pakpakPressFeedback(moodInteraction, reduceMotion, 0.96f)
+                Modifier.heightIn(min = 48.dp)
+                  .pakpakPressFeedback(moodInteraction, reduceMotion, 0.96f)
                   .testTag("home_mood_${mood.code}"),
               shape = RoundedCornerShape(14.dp),
               color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
@@ -837,7 +1062,7 @@ fun HomeScreen(
           }
         }
       }
-      items(featuredUmpama, key = { it.id }) { item ->
+      items(featuredUmpama, key = { it.id }, contentType = { "quote_card" }) { item ->
         QuoteCard(
           quote = item,
           fontScale = 1.0f,
@@ -883,7 +1108,7 @@ fun HomeScreen(
           }
         }
       }
-      items(featuredPantun, key = { it.id }) { item ->
+      items(featuredPantun, key = { it.id }, contentType = { "quote_card" }) { item ->
         QuoteCard(
           quote = item,
           fontScale = 1.0f,
@@ -929,7 +1154,7 @@ fun HomeScreen(
           }
         }
       }
-      items(featuredQuotes, key = { it.id }) { item ->
+      items(featuredQuotes, key = { it.id }, contentType = { "quote_card" }) { item ->
         QuoteCard(
           quote = item,
           fontScale = 1.0f,

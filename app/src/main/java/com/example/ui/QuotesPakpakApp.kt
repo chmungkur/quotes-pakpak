@@ -298,20 +298,10 @@ fun QuotesPakpakApp(
   val preferences by mainViewModel.preferences.collectAsStateWithLifecycle()
   val allQuotes by mainViewModel.allQuotes.collectAsStateWithLifecycle()
   val dailyQuote by mainViewModel.dailyQuote.collectAsStateWithLifecycle()
-  val randomQuote by mainViewModel.randomQuote.collectAsStateWithLifecycle()
-  val favoriteQuotes by mainViewModel.favoriteQuotes.collectAsStateWithLifecycle()
-  val foldersWithCounts by mainViewModel.foldersWithCounts.collectAsStateWithLifecycle()
-  val quotesPakpakList by mainViewModel.quotesPakpakList.collectAsStateWithLifecycle()
-  val umpamaPakpakList by mainViewModel.umpamaPakpakList.collectAsStateWithLifecycle()
-  val pantunPakpakList by mainViewModel.pantunPakpakList.collectAsStateWithLifecycle()
   val quotesPakpakCount by mainViewModel.quotesPakpakCount.collectAsStateWithLifecycle()
   val umpamaPakpakCount by mainViewModel.umpamaPakpakCount.collectAsStateWithLifecycle()
   val pantunPakpakCount by mainViewModel.pantunPakpakCount.collectAsStateWithLifecycle()
   var selectedCategoryTab by rememberSaveable { mutableStateOf(MainCategory.QUOTES_PAKPAK) }
-  val searchQuery by mainViewModel.searchQuery.collectAsStateWithLifecycle()
-  val searchMainFilter by mainViewModel.selectedSearchMainFilter.collectAsStateWithLifecycle()
-  val searchResults by mainViewModel.searchResults.collectAsStateWithLifecycle()
-  val dedupReport by mainViewModel.dedupReport.collectAsStateWithLifecycle()
   val uiFeedbackMessage by mainViewModel.uiFeedbackMessage.collectAsStateWithLifecycle()
 
   val isStartupReady by mainViewModel.isStartupReady.collectAsStateWithLifecycle()
@@ -649,6 +639,9 @@ fun QuotesPakpakApp(
                 }
 
                 composable(AppRoutes.ROUTE_CATEGORIES) {
+                  val quotesPakpakList by mainViewModel.quotesPakpakList.collectAsStateWithLifecycle()
+                  val umpamaPakpakList by mainViewModel.umpamaPakpakList.collectAsStateWithLifecycle()
+                  val pantunPakpakList by mainViewModel.pantunPakpakList.collectAsStateWithLifecycle()
                   CategoriesScreen(
                     selectedMain = selectedCategoryTab,
                     onSelectMain = { selectedCategoryTab = it },
@@ -664,6 +657,7 @@ fun QuotesPakpakApp(
                 }
 
                 composable(AppRoutes.ROUTE_RANDOM) {
+                  val randomQuote by mainViewModel.randomQuote.collectAsStateWithLifecycle()
                   RandomQuoteScreen(
                     quote = randomQuote,
                     isCollectionReady = allQuotes.isNotEmpty(),
@@ -678,6 +672,8 @@ fun QuotesPakpakApp(
                 }
 
                 composable(AppRoutes.ROUTE_FAVORITES) {
+                  val favoriteQuotes by mainViewModel.favoriteQuotes.collectAsStateWithLifecycle()
+                  val foldersWithCounts by mainViewModel.foldersWithCounts.collectAsStateWithLifecycle()
                   var selectedFolderId by rememberSaveable { mutableStateOf<Long?>(null) }
                   val activeFolderId = selectedFolderId
                   val quotesInSelectedFolder by
@@ -735,6 +731,7 @@ fun QuotesPakpakApp(
                 }
 
                 composable(AppRoutes.ROUTE_SETTINGS) {
+                  val dedupReport by mainViewModel.dedupReport.collectAsStateWithLifecycle()
                   SettingsScreen(
                     preferences = preferences,
                     totalQuotesCount = allQuotes.size,
@@ -757,6 +754,9 @@ fun QuotesPakpakApp(
                 }
 
                 composable(AppRoutes.ROUTE_SEARCH) {
+                  val searchQuery by mainViewModel.searchQuery.collectAsStateWithLifecycle()
+                  val searchMainFilter by mainViewModel.selectedSearchMainFilter.collectAsStateWithLifecycle()
+                  val searchResults by mainViewModel.searchResults.collectAsStateWithLifecycle()
                   SearchScreen(
                     query = searchQuery,
                     selectedMainFilter = searchMainFilter,
@@ -776,9 +776,10 @@ fun QuotesPakpakApp(
                   arguments = listOf(navArgument("moodCode") { type = NavType.StringType }),
                 ) { entry ->
                   val initialMoodCode = entry.arguments?.getString("moodCode")?.let(Uri::decode).orEmpty()
-                  var activeMood by remember(initialMoodCode) {
-                    mutableStateOf(MoodType.fromCode(initialMoodCode))
+                  var activeMoodCode by rememberSaveable(initialMoodCode) {
+                    mutableStateOf(MoodType.fromCode(initialMoodCode).code)
                   }
+                  val activeMood = MoodType.fromCode(activeMoodCode)
                   val moodQuotes by
                     mainViewModel
                       .observeByMood(activeMood)
@@ -787,7 +788,7 @@ fun QuotesPakpakApp(
                   MoodQuotesScreen(
                     selectedMood = activeMood,
                     quotes = moodQuotes,
-                    onSelectMood = { activeMood = it },
+                    onSelectMood = { activeMoodCode = it.code },
                     onBack = { navController.popBackStack() },
                     onOpenQuoteDetail = { id -> navController.navigate(AppRoutes.detailRoute(id)) },
                     onOpenPoster = { id -> navController.navigate(AppRoutes.posterRoute(id)) },
@@ -801,6 +802,7 @@ fun QuotesPakpakApp(
                   arguments = listOf(navArgument("quoteId") { type = NavType.StringType }),
                 ) { entry ->
                   val quoteId = entry.arguments?.getString("quoteId")?.let(Uri::decode).orEmpty()
+                  val foldersWithCounts by mainViewModel.foldersWithCounts.collectAsStateWithLifecycle()
                   val quote by
                     mainViewModel
                       .observeQuoteById(quoteId)

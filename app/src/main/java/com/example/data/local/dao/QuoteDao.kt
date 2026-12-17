@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import com.example.data.local.entity.FavoriteFolderEntity
 import com.example.data.local.entity.QuoteEntity
 import com.example.data.local.entity.QuoteFolderCrossRefEntity
@@ -19,6 +20,13 @@ data class FolderWithCount(
   val name: String,
   val createdAtMs: Long,
   val itemCount: Int,
+)
+
+data class QuoteSnippet(
+  val id: String,
+  val pakpakText: String,
+  val indonesianTranslation: String,
+  val mainCategory: String,
 )
 
 @Dao
@@ -68,6 +76,24 @@ interface QuoteDao {
 
   @Query("SELECT * FROM quotes WHERE verificationStatus = 'TERVERIFIKASI' ORDER BY id ASC")
   suspend fun getVerifiedQuotesOnce(): List<QuoteEntity>
+
+  @Query("SELECT COUNT(*) FROM quotes WHERE verificationStatus = 'TERVERIFIKASI'")
+  suspend fun getVerifiedCountOnce(): Int
+
+  @Query(
+    "SELECT * FROM quotes WHERE verificationStatus = 'TERVERIFIKASI' ORDER BY id ASC LIMIT 1 OFFSET :offset"
+  )
+  suspend fun getVerifiedQuoteAtOffset(offset: Int): QuoteEntity?
+
+  @Query(
+    "SELECT id, pakpakText, indonesianTranslation, mainCategory FROM quotes WHERE verificationStatus = 'TERVERIFIKASI' ORDER BY id ASC LIMIT 1 OFFSET :offset"
+  )
+  suspend fun getVerifiedSnippetAtOffset(offset: Int): QuoteSnippet?
+
+  @Query(
+    "SELECT id, pakpakText, indonesianTranslation, mainCategory FROM quotes WHERE id = :id AND verificationStatus = 'TERVERIFIKASI' LIMIT 1"
+  )
+  suspend fun getVerifiedSnippetById(id: String): QuoteSnippet?
 
   @Query("SELECT * FROM quotes")
   suspend fun getAllQuotesOnce(): List<QuoteEntity>
@@ -146,4 +172,31 @@ interface QuoteDao {
 
   @Query("DELETE FROM quotes WHERE id = :id")
   suspend fun deleteQuoteById(id: String)
+
+  @Transaction
+  suspend fun syncBundledSeedChanges(
+    removedSeedIds: List<String>,
+    toInsert: List<QuoteEntity>,
+    metadataUpdates: List<QuoteEntity>,
+  ) {
+    if (removedSeedIds.isNotEmpty()) {
+      removedSeedIds.forEach { deleteQuoteById(it) }
+    }
+    if (toInsert.isNotEmpty()) {
+      insertQuotesIgnore(toInsert)
+    }
+    if (metadataUpdates.isNotEmpty()) {
+      upsertQuotes(metadataUpdates)
+    }
+  }
+
+  @Transaction
+  suspend fun setQuoteFolderMembership(folderId: Long, quoteId: String, include: Boolean) {
+    if (include) {
+      updateFavorite(quoteId, true)
+      addQuoteToFolder(QuoteFolderCrossRefEntity(folderId = folderId, quoteId = quoteId))
+    } else {
+      removeQuoteFromFolder(folderId = folderId, quoteId = quoteId)
+    }
+  }
 }

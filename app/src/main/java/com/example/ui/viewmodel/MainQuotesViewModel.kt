@@ -14,9 +14,8 @@ import com.example.data.preferences.AppPreferences
 import com.example.data.preferences.UserPreferencesRepository
 import com.example.notifications.QuotesNotificationHelper
 import com.example.ui.theme.ThemeMode
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
+import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -135,7 +134,7 @@ class MainQuotesViewModel(
   val dailyQuote: StateFlow<QuoteEntity?> =
     combine(allQuotes, preferences) { quotes, prefs ->
         if (quotes.isEmpty()) return@combine null
-        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val today = QuoteRepository.formatTodayDateKey()
         if (prefs.dailyQuoteDate == today && prefs.dailyQuoteId.isNotBlank()) {
           quotes.firstOrNull { it.id == prefs.dailyQuoteId } ?: quotes.first()
         } else {
@@ -168,17 +167,23 @@ class MainQuotesViewModel(
         val report = quoteRepository.ensureSeeded()
         _dedupReport.value = report
 
-        val quotes = quoteRepository.allQuotes.first()
+        val totalVerified = quoteRepository.getVerifiedCountOnce()
         val prefs = prefsRepository.preferencesFlow.first()
-        if (quotes.isNotEmpty()) {
-          val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-          if (prefs.dailyQuoteDate != today || quotes.none { it.id == prefs.dailyQuoteId }) {
+        if (totalVerified > 0) {
+          val today = QuoteRepository.formatTodayDateKey()
+          val needsDailyRefresh =
+            prefs.dailyQuoteDate != today ||
+              prefs.dailyQuoteId.isBlank() ||
+              quoteRepository.getVerifiedSnippetById(prefs.dailyQuoteId) == null
+          if (needsDailyRefresh) {
             val daySeed = today.hashCode().let { if (it == Int.MIN_VALUE) 0 else kotlin.math.abs(it) }
-            val chosen = quotes[daySeed % quotes.size]
-            prefsRepository.saveDailyQuote(today, chosen.id)
+            val chosen = quoteRepository.getVerifiedSnippetAtOffset(daySeed % totalVerified)
+            if (chosen != null) {
+              prefsRepository.saveDailyQuote(today, chosen.id)
+            }
           }
           if (_randomQuote.value == null) {
-            _randomQuote.value = quotes.random()
+            _randomQuote.value = quoteRepository.getVerifiedQuoteAtOffset(Random.nextInt(totalVerified))
           }
         }
 
@@ -267,9 +272,9 @@ class MainQuotesViewModel(
         if (filterMood != null) {
           filtered =
             filtered.filter { q ->
-              val tags = q.moodTags.split(",").map { it.trim() }
               val sub = SubCategory.fromCode(q.subCategory)
-              filterMood.code in tags || sub in filterMood.relatedSubCategories
+              sub in moodSubCategories(filterMood) ||
+                QuoteRepository.hasMoodTag(q.moodTags, filterMood.code)
             }
         }
         filtered
@@ -326,4 +331,6 @@ class MainQuotesViewModel(
   fun setThemeMode(mode: ThemeMode) {
     viewModelScope.launch { prefsRepository.setThemeMode(mode) }
   }
+
+  private fun moodSubCategories(mood: MoodType): Set<SubCategory> = mood.relatedSubCategories
 }

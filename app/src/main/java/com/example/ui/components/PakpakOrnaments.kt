@@ -21,13 +21,15 @@ import com.example.ui.theme.PakpakObsidian
  */
 @Composable
 fun PakpakOlesBorder(
-  modifier: Modifier = Modifier.fillMaxWidth().height(12.dp),
+  modifier: Modifier = Modifier,
   primaryColor: Color = PakpakCrimson,
   goldColor: Color = PakpakGoldBright,
   darkColor: Color = PakpakObsidian,
   lightColor: Color = PakpakIvory,
 ) {
-  Canvas(modifier = modifier) {
+  Canvas(
+    modifier = if (modifier === Modifier) Modifier.fillMaxWidth().height(12.dp) else modifier
+  ) {
     val w = size.width
     val h = size.height
     drawRect(color = darkColor)

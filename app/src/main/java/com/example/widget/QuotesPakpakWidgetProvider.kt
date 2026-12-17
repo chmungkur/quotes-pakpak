@@ -15,9 +15,7 @@ import com.example.data.local.AppDatabase
 import com.example.data.local.QuoteRepository
 import com.example.data.preferences.UserPreferencesRepository
 import com.example.notifications.QuotesNotificationHelper
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -82,20 +80,22 @@ class QuotesPakpakWidgetProvider : AppWidgetProvider() {
       pickRandom: Boolean,
     ) {
       val db = AppDatabase.getInstance(context)
-      val repo = QuoteRepository(db.quoteDao(), UserPreferencesRepository(context))
+      val dao = db.quoteDao()
+      val repo = QuoteRepository(dao, UserPreferencesRepository(context))
       repo.ensureSeeded()
-      val quotes = db.quoteDao().getVerifiedQuotesOnce()
-      if (quotes.isEmpty()) return
+      val totalVerified = dao.getVerifiedCountOnce()
+      if (totalVerified <= 0) return
 
-      val selected =
+      val offset =
         if (pickRandom) {
-          quotes.random()
+          Random.nextInt(totalVerified)
         } else {
-          val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+          val today = QuoteRepository.formatTodayDateKey()
           val daySeed =
             today.hashCode().let { if (it == Int.MIN_VALUE) 0 else kotlin.math.abs(it) }
-          quotes[daySeed % quotes.size]
+          daySeed % totalVerified
         }
+      val selected = dao.getVerifiedSnippetAtOffset(offset) ?: return
 
       for (appWidgetId in appWidgetIds) {
         val views = RemoteViews(context.packageName, R.layout.widget_quotes_pakpak)

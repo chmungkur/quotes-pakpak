@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -89,6 +90,7 @@ fun SettingsScreen(
   onShowMessage: (String) -> Unit,
 ) {
   val context = LocalContext.current
+  val appVersionName = remember(context) { resolveAppVersionName(context) }
   val reduceMotion = rememberReduceMotion()
   var showTimePicker by remember { mutableStateOf(false) }
   var showPrivacyDialog by remember { mutableStateOf(false) }
@@ -438,7 +440,7 @@ fun SettingsScreen(
             Column(modifier = Modifier.weight(1f)) {
               Text("Tentang QUOTES PAKPAK", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
               Text(
-                "Versi ${BuildConfig.VERSION_NAME} • Warisan Sastra Pakpak",
+                "Versi $appVersionName • Warisan Sastra Pakpak",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
@@ -528,7 +530,7 @@ fun SettingsScreen(
       text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Text(
-            "QUOTES PAKPAK (v${BuildConfig.VERSION_NAME})",
+            "QUOTES PAKPAK • Versi $appVersionName",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
           )
@@ -578,4 +580,22 @@ private fun StatBadgeBox(
       )
     }
   }
+}
+
+private fun resolveAppVersionName(context: Context): String {
+  val pkgVersion =
+    runCatching {
+        val pm = context.packageManager
+        val pkgInfo =
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(0L))
+          } else {
+            @Suppress("DEPRECATION")
+            pm.getPackageInfo(context.packageName, 0)
+          }
+        pkgInfo?.versionName
+      }
+      .getOrNull()
+      ?.takeIf { it.isNotBlank() }
+  return pkgVersion ?: BuildConfig.VERSION_NAME
 }

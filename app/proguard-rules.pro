@@ -33,5 +33,12 @@
 -keep class com.example.creator.ExportResolution { *; }
 -keep class com.example.data.local.dao.FolderWithCount { *; }
 -keep class com.example.data.local.dao.SubCategoryCount { *; }
+-keep class com.example.data.local.dao.QuoteSnippet { *; }
 -keepclassmembers class com.squareup.moshi.** { *; }
+
+# Strip debug/verbose Log calls in release DEX builds
+-assumenosideeffects class android.util.Log {
+  public static int d(...);
+  public static int v(...);
+}
 

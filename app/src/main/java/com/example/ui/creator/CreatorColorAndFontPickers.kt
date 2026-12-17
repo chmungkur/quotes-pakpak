@@ -54,6 +54,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.toColorInt
 import com.example.creator.ColorPaletteGroup
 import com.example.creator.CreatorFont
 import com.example.creator.CreatorPalette
@@ -344,7 +345,7 @@ fun FreeColorPickerDialog(
             val cleaned = typed.trim().removePrefix("#")
             if (cleaned.length == 6) {
               runCatching {
-                val parsed = AndroidColor.parseColor("#$cleaned")
+                val parsed = "#$cleaned".toColorInt()
                 val hsv = FloatArray(3)
                 AndroidColor.colorToHSV(parsed, hsv)
                 hue = hsv[0]

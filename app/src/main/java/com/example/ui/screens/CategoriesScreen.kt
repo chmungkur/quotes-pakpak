@@ -201,7 +201,7 @@ fun CategoriesScreen(
           contentPadding = PaddingValues(16.dp),
           verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-          item(key = "header_${activeMain.code}") {
+          item(key = "header_${activeMain.code}", contentType = "cat_header") {
             Surface(
               shape = RoundedCornerShape(14.dp),
               color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
@@ -248,7 +248,11 @@ fun CategoriesScreen(
             }
           }
 
-          itemsIndexed(activeItems, key = { _, q -> q.id }) { _, quote ->
+          itemsIndexed(
+            items = activeItems,
+            key = { _, q -> q.id },
+            contentType = { _, _ -> "quote_card" },
+          ) { _, quote ->
             QuoteCard(
               quote = quote,
               fontScale = 1.0f,
@@ -265,7 +269,7 @@ fun CategoriesScreen(
             )
           }
 
-          item(key = "footer_studio_${activeMain.code}") {
+          item(key = "footer_studio_${activeMain.code}", contentType = "cat_footer") {
             Surface(
               modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
               shape = RoundedCornerShape(14.dp),

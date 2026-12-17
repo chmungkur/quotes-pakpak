@@ -2,6 +2,8 @@ package com.example.ui.screens
 
 import android.graphics.Bitmap
 import android.util.LruCache
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -61,7 +63,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -93,9 +95,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.creator.DesignCanvasRenderer
+import com.example.util.BitmapMemoryCache
 import com.example.creator.MyCreationsGalleryViewModel
 import com.example.creator.ProjectStatus
 import com.example.creator.SavedDesignSummary
@@ -147,11 +152,20 @@ fun MyCreationsGalleryScreen(
   var pendingDeleteTarget by remember { mutableStateOf<SavedDesignSummary?>(null) }
   var previewSummary by remember { mutableStateOf<SavedDesignSummary?>(null) }
   var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
+  var pendingBitmapForSaf by remember { mutableStateOf<Bitmap?>(null) }
   var isBusyExport by remember { mutableStateOf(false) }
-  val thumbnailCache = remember { LruCache<String, Bitmap>(24) }
+  val thumbnailCache = BitmapMemoryCache.thumbnailCache
+
+  LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+    previewBitmap = null
+  }
 
   DisposableEffect(Unit) {
     onDispose {
+      pendingBitmapForSaf?.let { bmp ->
+        if (!bmp.isRecycled) bmp.recycle()
+      }
+      pendingBitmapForSaf = null
       previewBitmap = null
     }
   }
@@ -213,6 +227,31 @@ fun MyCreationsGalleryScreen(
     }
   }
 
+  val safCreateDocLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
+      val bmp = pendingBitmapForSaf
+      pendingBitmapForSaf = null
+      if (uri != null && bmp != null) {
+        scope.launch {
+          val writeResult =
+            withContext(Dispatchers.IO) {
+              runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                  bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+                } ?: throw IllegalStateException("Tidak dapat membuka lokasi berkas.")
+              }.also {
+                if (!bmp.isRecycled) bmp.recycle()
+              }
+            }
+          writeResult
+            .onSuccess { onShowMessage("Karya berhasil disimpan!") }
+            .onFailure { onShowMessage("Gagal menyimpan karya: ${it.message}") }
+        }
+      } else {
+        bmp?.let { if (!it.isRecycled) it.recycle() }
+      }
+    }
+
   fun saveWorkToPhoneGallery(summary: SavedDesignSummary) {
     if (isBusyExport) return
     isBusyExport = true
@@ -223,24 +262,31 @@ fun MyCreationsGalleryScreen(
           onShowMessage("Data karya tidak ditemukan.")
           return@launch
         }
-        val saveRes =
+        val (saveRes, bmp) =
           withContext(Dispatchers.IO) {
-            val bmp = DesignCanvasRenderer.renderProjectBitmap(context, fullProj, requestedScale = 1.0f)
-            try {
-              PosterBitmapRenderer.savePosterToGalleryQPlus(context, bmp)
-            } finally {
-              if (!bmp.isRecycled) bmp.recycle()
-            }
+            val rendered = DesignCanvasRenderer.renderProjectBitmap(context, fullProj, requestedScale = 1.0f)
+            val saved = PosterBitmapRenderer.savePosterToGalleryQPlus(context, rendered)
+            saved to rendered
           }
         saveRes
           .onSuccess { filename ->
             if (filename != null) {
+              if (!bmp.isRecycled) bmp.recycle()
               onShowMessage("Karya disimpan ke Galeri HP (Pictures/Quotes Pakpak)")
             } else {
-              onShowMessage("Buka karya di editor lalu pilih Ekspor PNG / JPG untuk menyimpan di Android ini.")
+              pendingBitmapForSaf?.let { prev -> if (!prev.isRecycled) prev.recycle() }
+              pendingBitmapForSaf = bmp
+              runCatching {
+                safCreateDocLauncher.launch("QuotesPakpak_${System.currentTimeMillis()}.png")
+              }.onFailure {
+                pendingBitmapForSaf = null
+                if (!bmp.isRecycled) bmp.recycle()
+                onShowMessage("Tidak ada pengelola berkas untuk menyimpan karya.")
+              }
             }
           }
           .onFailure { err ->
+            if (!bmp.isRecycled) bmp.recycle()
             onShowMessage("Gagal menyimpan ke galeri: ${err.message}")
           }
       } catch (e: Exception) {
@@ -295,7 +341,7 @@ fun MyCreationsGalleryScreen(
       modifier = Modifier.fillMaxSize().padding(innerPadding).testTag("my_creations_gallery_screen"),
     ) {
       // TabRow: KARYA SAYA vs DRAFT SAYA
-      TabRow(selectedTabIndex = selectedTab) {
+      PrimaryTabRow(selectedTabIndex = selectedTab) {
         Tab(
           selected = selectedTab == 0,
           onClick = { selectedTab = 0 },

@@ -13,8 +13,8 @@ android {
     applicationId = "com.gplonly.quotespakpak"
     minSdk = 24
     targetSdk = 36
-    versionCode = 2
-    versionName = "1.1.0"
+    versionCode = 3
+    versionName = "1.1.3"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -100,7 +100,6 @@ dependencies {
   implementation(libs.kotlinx.coroutines.android)
   // implementation(libs.kotlinx.coroutines.core) // Included transitively via kotlinx-coroutines-android
   implementation(libs.moshi.kotlin)
-  // implementation(libs.okhttp) // Networking disabled; app operates 100% offline
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)
   testImplementation(libs.androidx.junit)

@@ -224,8 +224,8 @@ fun PakpakAnimatedEntrance(
 @Composable
 fun PakpakExpandableVisibility(
   visible: Boolean,
-  reduceMotion: Boolean = rememberReduceMotion(),
   modifier: Modifier = Modifier,
+  reduceMotion: Boolean = rememberReduceMotion(),
   content: @Composable AnimatedVisibilityScope.() -> Unit,
 ) {
   AnimatedVisibility(

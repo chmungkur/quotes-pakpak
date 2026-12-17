@@ -26,15 +26,16 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
 import androidx.core.content.FileProvider
-import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.toColorInt
+import androidx.core.graphics.withClip
 import androidx.core.graphics.withTranslation
 import com.example.R
+import com.example.util.BitmapMemoryCache
 import com.example.util.findActivity
 import java.io.File
 import java.io.FileOutputStream
-import java.util.concurrent.ConcurrentHashMap
+import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
 
@@ -307,7 +308,6 @@ data class PosterRenderConfig(
 )
 
 object PosterBitmapRenderer {
-  private val fontCache = ConcurrentHashMap<Int, Typeface>()
 
   fun renderPosterBitmap(
     context: Context,
@@ -416,7 +416,7 @@ object PosterBitmapRenderer {
     val categoryY =
       if (config.showTopLogo) topOrnamentBottom + topLogoDiameter + topBrandTextH + 34f * s
       else topOrnamentBottom + 32f * s
-    canvas.drawText(config.categoryLabel.uppercase(), width / 2f, categoryY, catPaint)
+    canvas.drawText(config.categoryLabel.uppercase(Locale.forLanguageTag("id-ID")), width / 2f, categoryY, catPaint)
 
     // 5. Auto-fit Text Measurement so text NEVER overflows or overlaps header/footer
     val contentTop = categoryY + 30f * s
@@ -756,20 +756,7 @@ object PosterBitmapRenderer {
   }
 
   private fun loadFont(context: Context, fontResId: Int, fallback: Typeface): Typeface {
-    fontCache[fontResId]?.let { return it }
-    val loaded =
-      try {
-        ResourcesCompat.getFont(context, fontResId)
-      } catch (e: Exception) {
-        if (BuildConfig.DEBUG) {
-          Log.w("PosterBitmapRenderer", "Font load fallback for $fontResId: ${e.message}")
-        }
-        null
-      }
-    if (loaded != null) {
-      return fontCache.putIfAbsent(fontResId, loaded) ?: loaded
-    }
-    return fallback
+    return DesignCanvasRenderer.loadFont(context, fontResId, fallback)
   }
 
   private fun drawScaledDrawable(
@@ -830,40 +817,28 @@ object PosterBitmapRenderer {
   ) {
     try {
       val reqPx = diameter.toInt().coerceAtLeast(24)
-      val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-      BitmapFactory.decodeResource(context.resources, resId, boundsOpts)
-      var sample = 1
-      if (boundsOpts.outWidth > 0 && boundsOpts.outHeight > 0) {
-        while (boundsOpts.outWidth / (sample * 2) >= reqPx && boundsOpts.outHeight / (sample * 2) >= reqPx) {
-          sample *= 2
-        }
-      }
       val bmp =
-        BitmapFactory.decodeResource(
-          context.resources,
-          resId,
-          BitmapFactory.Options().apply { inSampleSize = sample },
+        BitmapMemoryCache.getOrDecodeSampledResource(
+          context = context,
+          resId = resId,
+          reqWidthPx = reqPx,
+          reqHeightPx = reqPx,
         ) ?: return
-      try {
-        val radius = diameter / 2f
-        val clipPath = Path().apply { addCircle(centerX, centerY, radius, Path.Direction.CW) }
-        val dstRect = RectF(centerX - radius, centerY - radius, centerX + radius, centerY + radius)
-        val saveCount = canvas.save()
-        canvas.clipPath(clipPath)
+      val radius = diameter / 2f
+      val clipPath = Path().apply { addCircle(centerX, centerY, radius, Path.Direction.CW) }
+      val dstRect = RectF(centerX - radius, centerY - radius, centerX + radius, centerY + radius)
+      canvas.withClip(clipPath) {
         val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        canvas.drawBitmap(bmp, null, dstRect, bitmapPaint)
-        canvas.restoreToCount(saveCount)
-
-        val ringPaint =
-          Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = borderColor
-            style = Paint.Style.STROKE
-            strokeWidth = borderWidth
-          }
-        canvas.drawCircle(centerX, centerY, radius, ringPaint)
-      } finally {
-        if (!bmp.isRecycled) bmp.recycle()
+        drawBitmap(bmp, null, dstRect, bitmapPaint)
       }
+
+      val ringPaint =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+          color = borderColor
+          style = Paint.Style.STROKE
+          strokeWidth = borderWidth
+        }
+      canvas.drawCircle(centerX, centerY, radius, ringPaint)
     } catch (t: Throwable) {
       if (BuildConfig.DEBUG) {
         Log.w("PosterBitmapRenderer", "drawCircularEmblem fallback: ${t.message}")

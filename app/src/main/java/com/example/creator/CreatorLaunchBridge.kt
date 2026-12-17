@@ -4,7 +4,6 @@ import com.example.data.local.entity.QuoteEntity
 import com.example.poster.PosterRenderConfig
 import com.example.poster.PosterTemplate
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 
 sealed class CreatorLaunchRequest {
   data object NewBlankCanvas : CreatorLaunchRequest()
@@ -24,16 +23,35 @@ sealed class CreatorLaunchRequest {
  * pass cleanly between Compose destinations without brittle URL query encoding.
  */
 object CreatorLaunchBridge {
-  private val pendingRequests = ConcurrentHashMap<String, CreatorLaunchRequest>()
+  private const val MAX_PENDING_REQUESTS = 8
+  private val lock = Any()
+  private val pendingRequests =
+    object : LinkedHashMap<String, CreatorLaunchRequest>(MAX_PENDING_REQUESTS + 2, 0.75f, false) {
+      override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CreatorLaunchRequest>?): Boolean {
+        return size > MAX_PENDING_REQUESTS
+      }
+    }
 
   fun put(request: CreatorLaunchRequest): String {
     val key = UUID.randomUUID().toString()
-    pendingRequests[key] = request
+    synchronized(lock) {
+      pendingRequests[key] = request
+    }
     return key
   }
 
   fun consume(key: String?): CreatorLaunchRequest? {
     if (key.isNullOrBlank()) return null
-    return pendingRequests.remove(key)
+    return synchronized(lock) {
+      pendingRequests.remove(key)
+    }
+  }
+
+  internal fun pendingCount(): Int = synchronized(lock) { pendingRequests.size }
+
+  internal fun clearForTests() {
+    synchronized(lock) {
+      pendingRequests.clear()
+    }
   }
 }

@@ -1,8 +1,8 @@
 package com.example.ui.creator
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Typeface
+import com.example.util.BitmapMemoryCache
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -59,7 +59,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
@@ -139,6 +139,7 @@ fun CreatorInspectorPanel(
   onToggleVisibility: (String) -> Unit,
   onSetExportResolution: (ExportResolution) -> Unit,
   onOpenSaveDialog: () -> Unit,
+  modifier: Modifier = Modifier,
   onOpenFullscreenPreview: () -> Unit = {},
   onRenameLayer: (String, String) -> Unit = { _, _ -> },
   onAlignLayer: (LayerHorizontalAlign?, LayerVerticalAlign?) -> Unit = { _, _ -> },
@@ -148,12 +149,11 @@ fun CreatorInspectorPanel(
   onFlipV: () -> Unit = {},
   onSetExportFormat: (ExportFormat) -> Unit = {},
   onSetJpgQuality: (Int) -> Unit = {},
-  modifier: Modifier = Modifier,
 ) {
   var renameTargetLayer by remember { mutableStateOf<DesignLayer?>(null) }
 
   Column(modifier = modifier.fillMaxWidth()) {
-    ScrollableTabRow(
+    PrimaryScrollableTabRow(
       selectedTabIndex = CreatorInspectorTab.entries.indexOf(activeTab),
       edgePadding = 8.dp,
       containerColor = MaterialTheme.colorScheme.surface,
@@ -279,14 +279,13 @@ private fun AddTabContent(
   onAddOrnament: (PakpakOrnamentElement) -> Unit,
 ) {
   val context = LocalContext.current
-  val emblemBitmap: Bitmap? = remember {
-    runCatching {
-      BitmapFactory.decodeResource(
-        context.resources,
-        R.drawable.ic_pakpak_emblem,
-        BitmapFactory.Options().apply { inSampleSize = 4 },
-      )
-    }.getOrNull()
+  val emblemBitmap: Bitmap? = remember(context) {
+    BitmapMemoryCache.getOrDecodeSampledResource(
+      context = context,
+      resId = R.drawable.ic_pakpak_emblem,
+      reqWidthPx = 192,
+      reqHeightPx = 192,
+    )
   }
 
   Text("Tambah Elemen ke Kanvas", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)

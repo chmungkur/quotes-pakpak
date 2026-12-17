@@ -11,11 +11,14 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.room.Room
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -23,21 +26,33 @@ import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
 import com.example.creator.CanvasRatio
+import com.example.creator.CreatorLaunchBridge
+import com.example.creator.CreatorLaunchRequest
 import com.example.util.findActivity
 import com.example.creator.DesignCanvasRenderer
+import com.example.creator.DesignEditorViewModel
 import com.example.creator.DesignProject
 import com.example.creator.DesignProjectsRepository
 import com.example.creator.ImageLayer
 import com.example.creator.ProjectStatus
+import com.example.creator.TextLayer
+import com.example.ui.creator.CanvasDragMode
+import com.example.ui.creator.computeScaledLayerRect
+import com.example.ui.creator.hitTestLayerHandle
+import com.example.ui.creator.hitTestTopLayer
 import com.example.data.local.AppDatabase
+import com.example.data.local.PakpakCorpusSeed
+import com.example.data.local.QuoteRepository
 import com.example.data.local.entity.FavoriteFolderEntity
 import com.example.data.local.entity.QuoteEntity
 import com.example.data.local.entity.QuoteFolderCrossRefEntity
 import com.example.data.model.MainCategory
+import com.example.data.model.MoodType
 import com.example.data.model.VerificationStatus
 import com.example.data.preferences.AppPreferences
 import com.example.data.preferences.UserPreferencesRepository
 import com.example.notifications.DailyQuoteNotificationReceiver
+import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.RandomQuoteScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.QuotesPakpakTheme
@@ -563,5 +578,248 @@ class AuditRegressionTest {
     assertTrue("Expected card height <= 430.dp for extra-long pantun, got $cardHeight", cardHeight <= 430.dp)
     val nextBtnBounds = composeTestRule.onNodeWithTag("random_next_button").getUnclippedBoundsInRoot()
     assertTrue("Expected next button bottom <= 640.dp, got ${nextBtnBounds.bottom}", nextBtnBounds.bottom <= 640.dp)
+  }
+
+  @Test
+  fun `settings about section automatically displays build versionName 1_1_3 and versionCode 3`() {
+    assertEquals(3, BuildConfig.VERSION_CODE)
+    assertEquals("1.1.3", BuildConfig.VERSION_NAME)
+
+    composeTestRule.setContent {
+      QuotesPakpakTheme {
+        SettingsScreen(
+          preferences = AppPreferences(),
+          totalQuotesCount = 541,
+          quotesPakpakCount = 194,
+          umpamaPakpakCount = 229,
+          pantunPakpakCount = 118,
+          dedupReport = null,
+          onSetDailyNotificationEnabled = {},
+          onSetDailyNotificationTime = { _, _ -> },
+          onBack = {},
+          onShowMessage = {},
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithTag("settings_about_btn").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithText("Versi ${BuildConfig.VERSION_NAME} • Warisan Sastra Pakpak").assertIsDisplayed()
+
+    composeTestRule.onNodeWithTag("settings_about_btn").performClick()
+    composeTestRule.onNodeWithText("QUOTES PAKPAK • Versi ${BuildConfig.VERSION_NAME}").assertIsDisplayed()
+  }
+
+  @Test
+  fun `16_9 creator stage hit-testing matches canvasRatio widthPx scale rather than hardcoded 1080`() {
+    val ctx = ApplicationProvider.getApplicationContext<Context>()
+    val textLayer =
+      TextLayer(
+        id = "t_16_9",
+        text = "Njuah-njuah mo kita karina",
+        xFraction = 0.5f,
+        yFraction = 0.5f,
+        fontSizeSp = 44f,
+      )
+    val project = DesignProject(canvasRatio = CanvasRatio.RATIO_16_9, layers = listOf(textLayer))
+    val stageW = 960f
+    val stageH = 540f
+    val stageScale = stageW / project.canvasRatio.widthPx.toFloat() // 0.5f, not 960/1080=0.889f
+    val stemLen = 24f
+
+    val drawnRect = computeScaledLayerRect(ctx, textLayer, stageW, stageH, stageScale)
+    val wrongRect1080 = computeScaledLayerRect(ctx, textLayer, stageW, stageH, stageW / 1080f)
+    assertTrue(
+      "16:9 rect height (${drawnRect.height()}) must be noticeably smaller than legacy 1080-scaled height (${wrongRect1080.height()})",
+      drawnRect.height() < wrongRect1080.height() * 0.7f,
+    )
+
+    // Tapping at the top-right drawn corner must hit RESIZE handle under project stageScale
+    val topRightStagePt = Offset(stageW * 0.5f + drawnRect.right, stageH * 0.5f + drawnRect.top)
+    val handleHit =
+      hitTestLayerHandle(
+        context = ctx,
+        layer = textLayer,
+        tap = topRightStagePt,
+        stageW = stageW,
+        stageH = stageH,
+        stageScale = stageScale,
+        stemLenPx = stemLen,
+        tolerancePx = 20f,
+      )
+    assertEquals(CanvasDragMode.RESIZE, handleHit)
+
+    // Tapping inside the drawn text bounds selects the layer, whereas outside (where old 1080 box reached) misses
+    assertSame(textLayer, hitTestTopLayer(ctx, project, Offset(stageW * 0.5f, stageH * 0.5f), stageW, stageH))
+    val outsideDrawnBottom = Offset(stageW * 0.5f, stageH * 0.5f + drawnRect.bottom + 45f)
+    assertNull(hitTestTopLayer(ctx, project, outsideDrawnBottom, stageW, stageH))
+  }
+
+  @Test
+  fun `applyFastBlur and applySharpen safely return source when bitmap is recycled or amount is zero`() {
+    val valid = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.GREEN) }
+    val zeroBlur = DesignCanvasRenderer.applyFastBlur(valid, 0f)
+    assertFalse(zeroBlur.isRecycled)
+    assertEquals(32, zeroBlur.width)
+    if (zeroBlur !== valid) zeroBlur.recycle()
+
+    val zeroSharp = DesignCanvasRenderer.applySharpen(valid, 0f)
+    assertSame(valid, zeroSharp)
+
+    valid.recycle()
+    assertSame(valid, DesignCanvasRenderer.applyFastBlur(valid, 0.5f))
+    assertSame(valid, DesignCanvasRenderer.applyFastBlur(valid, 0f))
+    assertSame(valid, DesignCanvasRenderer.applySharpen(valid, 0.8f))
+  }
+
+  @Test
+  fun `creatorLaunchBridge bounds pending requests and consumes keys once`() {
+    CreatorLaunchBridge.clearForTests()
+    try {
+      val keys = (1..12).map { CreatorLaunchBridge.put(CreatorLaunchRequest.NewBlankCanvas) }
+      assertEquals(8, CreatorLaunchBridge.pendingCount())
+      // Oldest 4 were evicted, newest 8 remain consumable once
+      assertNull(CreatorLaunchBridge.consume(keys.first()))
+      assertNotNull(CreatorLaunchBridge.consume(keys.last()))
+      assertNull(CreatorLaunchBridge.consume(keys.last()))
+      assertEquals(7, CreatorLaunchBridge.pendingCount())
+    } finally {
+      CreatorLaunchBridge.clearForTests()
+    }
+  }
+
+  @Test
+  fun `designEditorViewModel duplicateSelectedLayer selects duplicate and flushAutoSave safely serializes`() {
+    runBlocking {
+      val ctx = ApplicationProvider.getApplicationContext<Context>()
+      val repo = DesignProjectsRepository(ctx)
+      val vm = DesignEditorViewModel(repo)
+      vm.addTextLayer("Umpama Pakpak")
+      val firstId = vm.uiState.value.selectedLayerId
+      assertNotNull(firstId)
+
+      vm.duplicateSelectedLayer()
+      val stateAfterDup = vm.uiState.value
+      assertEquals(2, stateAfterDup.project.layers.size)
+      assertTrue(stateAfterDup.selectedLayerId != null && stateAfterDup.selectedLayerId != firstId)
+
+      vm.flushAutoSave(cleanupOrphansAfterFlush = false)
+      kotlinx.coroutines.delay(150L)
+      repo.deleteProject(stateAfterDup.project.id)
+    }
+  }
+
+  @Test
+  fun `quoteRepository ensureSeeded handles concurrent seeding calls idempotently without duplicates`() =
+    runBlocking {
+      val ctx = ApplicationProvider.getApplicationContext<Context>()
+      val db = Room.inMemoryDatabaseBuilder(ctx, AppDatabase::class.java).allowMainThreadQueries().build()
+      val prefs = UserPreferencesRepository(ctx)
+      try {
+        val expectedCount = PakpakCorpusSeed.deduplicatedSeed().first.size
+        val dao = db.quoteDao()
+
+        val reports =
+          (1..6).map {
+            async(Dispatchers.IO) {
+              QuoteRepository(dao, prefs).ensureSeeded()
+            }
+          }.awaitAll()
+
+        assertEquals(6, reports.size)
+        assertEquals(expectedCount, dao.getTotalCountOnce())
+      } finally {
+        db.close()
+      }
+    }
+
+  @Test
+  fun `quoteRepository setQuoteFolderMembership runs atomically and quoteDao snippet queries work`() =
+    runBlocking {
+      val ctx = ApplicationProvider.getApplicationContext<Context>()
+      val db = Room.inMemoryDatabaseBuilder(ctx, AppDatabase::class.java).allowMainThreadQueries().build()
+      try {
+        val dao = db.quoteDao()
+        val repo = QuoteRepository(dao)
+        dao.upsertQuotes(
+          listOf(
+            QuoteEntity(
+              id = "snippet_q1",
+              mainCategory = MainCategory.QUOTES_PAKPAK.code,
+              subCategory = MainCategory.QUOTES_PAKPAK.defaultSubCategoryCode,
+              title = "Uji Snippet",
+              pakpakText = "Njuah-njuah mo kita",
+              indonesianTranslation = "Sehat selalu bagi kita semua",
+              meaningExplanation = "Salam Pakpak",
+              verificationStatus = VerificationStatus.TERVERIFIKASI.code,
+              collectedDate = "2026-12-17",
+              normalizedKey = "snippet_q1",
+              isFavorite = false,
+            )
+          )
+        )
+
+        val folderId = repo.createFolder("Pilihan Adat").getOrThrow()
+        repo.setQuoteFolderMembership(folderId, "snippet_q1", include = true)
+
+        val updated = dao.getQuoteById("snippet_q1")
+        assertNotNull(updated)
+        assertTrue(updated!!.isFavorite)
+        assertEquals(listOf("snippet_q1"), repo.observeQuotesInFolder(folderId).first().map { it.id })
+
+        val snippetById = repo.getVerifiedSnippetById("snippet_q1")
+        assertNotNull(snippetById)
+        assertEquals("Njuah-njuah mo kita", snippetById!!.pakpakText)
+
+        val snippetAtOffset = repo.getVerifiedSnippetAtOffset(0)
+        assertEquals("snippet_q1", snippetAtOffset?.id)
+
+        repo.setQuoteFolderMembership(folderId, "snippet_q1", include = false)
+        assertTrue(repo.observeQuotesInFolder(folderId).first().isEmpty())
+      } finally {
+        db.close()
+      }
+    }
+
+  @Test
+  @Config(qualifiers = "w390dp-h844dp-xxhdpi")
+  fun `homeScreen mood chips enforce 48dp minimum touch target height`() {
+    val sampleQuote =
+      QuoteEntity(
+        id = "home_mood_q",
+        mainCategory = MainCategory.QUOTES_PAKPAK.code,
+        subCategory = MainCategory.QUOTES_PAKPAK.defaultSubCategoryCode,
+        title = "Sambutan Hangat",
+        pakpakText = "Njuah-njuah mo kita karina",
+        indonesianTranslation = "Semoga kita semua selalu sejahtera",
+        meaningExplanation = "Salam khas Pakpak",
+        verificationStatus = VerificationStatus.TERVERIFIKASI.code,
+        collectedDate = "2026-12-17",
+        normalizedKey = "home_mood_q",
+      )
+
+    composeTestRule.setContent {
+      QuotesPakpakTheme {
+        HomeScreen(
+          dailyQuote = sampleQuote,
+          allQuotes = listOf(sampleQuote),
+          quotesCount = 1,
+          umpamaCount = 0,
+          pantunCount = 0,
+          onOpenSearch = {},
+          onOpenQuoteDetail = {},
+          onOpenCategory = {},
+          onOpenMood = {},
+          onOpenPoster = {},
+          onToggleFavorite = {},
+          onShowMessage = {},
+        )
+      }
+    }
+
+    val firstMoodTag = "home_mood_${MoodType.entries.first().code}"
+    val chipNode = composeTestRule.onNodeWithTag(firstMoodTag).performScrollTo().assertIsDisplayed()
+    val bounds = chipNode.getUnclippedBoundsInRoot()
+    val height = bounds.bottom - bounds.top
+    assertTrue("Expected home mood chip height >= 48.dp, got $height", height >= 48.dp)
   }
 }

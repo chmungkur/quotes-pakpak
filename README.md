@@ -1,22 +1,26 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# QUOTES PAKPAK
 
-# Run and deploy your AI Studio app
+Aplikasi Android Native (100% Kotlin & Jetpack Compose) untuk melestarikan dan membagikan warisan sastra lisan Pakpak (*Quotes Pakpak*, *Umpama Pakpak*, dan *Pantun Pakpak*) secara **100% luring** dan **bebas iklan**.
 
-This contains everything you need to run your app locally.
+## Arsitektur & Teknologi
+- **UI:** Jetpack Compose + Material Design 3
+- **Database Luring:** Room Database (`quotes`, `favorite_folders`, `quote_folder_cross_ref`)
+- **Preferensi Lokal:** Jetpack DataStore Preferences
+- **Studio Poster & Kreator:** Canvas native Android + Moshi serialization + Photo Picker tanpa izin penyimpanan
+- **Notifikasi & Widget:** `AlarmManager` + `BroadcastReceiver` + `AppWidgetProvider`
 
-View your app in AI Studio: https://ai.studio/apps/4123c4d8-740b-413c-92a9-46748aadbe19
+## Membangun & Menguji Secara Lokal
 
-## Run Locally
+**Prasyarat:** Android Studio / JDK 17+ dan Android SDK (compileSdk 36, minSdk 24).
 
-**Prerequisites:**  [Android Studio](https://developer.android.com/studio)
-
-
-1. Open Android Studio
-2. Select **Open** and choose the directory containing this project
-3. Allow Android Studio to fix any incompatibilities as it imports the project.
-4. Create a file named `.env` in the project directory and set `GEMINI_API_KEY` in that file to your Gemini API key (see `.env.example` for an example)
-5. Remove this line from the app's `build.gradle.kts` file: `signingConfig = signingConfigs.getByName("debugConfig")`
-6. Run the app on an emulator or physical device
-7. If you have already published your app in AI Studio, please [request upload key reset](https://support.google.com/googleplay/android-developer/answer/9842756#zippy=%2Crequest-an-upload-key-reset) in Google Play Console.
+1. Buka folder proyek di Android Studio atau jalankan Gradle dari terminal.
+2. Tidak diperlukan file `.env` ataupun API key eksternal — seluruh korpus kutipan, ornamen, font, dan studio poster bekerja 100% offline.
+3. Jalankan pengujian unit/Robolectric:
+   ```bash
+   ./gradlew :app:testDebugUnitTest
+   ```
+4. Bangun APK debug:
+   ```bash
+   ./gradlew :app:assembleDebug
+   ```
+5. Untuk build rilis Play Store (AAB), siapkan upload keystore melalui variabel lingkungan `KEYSTORE_PATH`, `STORE_PASSWORD`, dan `KEY_PASSWORD` lalu jalankan `./gradlew :app:bundleRelease`.

@@ -3,6 +3,7 @@ package com.example.creator
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -17,6 +18,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 enum class AutoSaveStatus {
   IDLE,
@@ -58,12 +61,13 @@ class DesignEditorViewModel(
 
   private var sessionInitialized = false
   private var lastConsumedLaunchKey: String? = null
-  private var hasUserEditedSinceInit = false
-  private var hasPendingThumbnailUpdate = false
+  @Volatile private var hasUserEditedSinceInit = false
+  @Volatile private var hasPendingThumbnailUpdate = false
   private var sessionGeneration = 0L
   private var activeAsyncTaskJob: Job? = null
   private var autoSaveJob: Job? = null
   private val ioFlushScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+  private val flushMutex = Mutex()
 
   init {
     refreshSavedProjects()
@@ -133,7 +137,7 @@ class DesignEditorViewModel(
           is CreatorLaunchRequest.EditGalleryPhoto -> {
             _uiState.update { it.copy(isImportingImage = true) }
             try {
-              val uri = Uri.parse(launchRequest.uriString)
+              val uri = launchRequest.uriString.toUri()
               repository
                 .importPickedPhoto(uri)
                 .onSuccess { imported ->
@@ -410,22 +414,24 @@ class DesignEditorViewModel(
     if (!pending && !cleanupOrphansAfterFlush) return
     val snapshot = history.current
     ioFlushScope.launch {
-      if (pending) {
-        repository
-          .saveProject(
-            project = snapshot,
-            generateThumbnail = true,
-            updateActiveDraftPointer = snapshot.status == ProjectStatus.DRAFT,
-          )
-          .onSuccess { hasPendingThumbnailUpdate = false }
-          .onFailure { err ->
-            if (BuildConfig.DEBUG) {
-              Log.w("DesignEditorVM", "Flush auto-save failed", err)
+      flushMutex.withLock {
+        if (pending) {
+          repository
+            .saveProject(
+              project = snapshot,
+              generateThumbnail = true,
+              updateActiveDraftPointer = snapshot.status == ProjectStatus.DRAFT,
+            )
+            .onSuccess { hasPendingThumbnailUpdate = false }
+            .onFailure { err ->
+              if (BuildConfig.DEBUG) {
+                Log.w("DesignEditorVM", "Flush auto-save failed", err)
+              }
             }
-          }
-      }
-      if (cleanupOrphansAfterFlush) {
-        repository.cleanupOrphanedAssetsIfIdle(minAgeMs = 0L)
+        }
+        if (cleanupOrphansAfterFlush) {
+          repository.cleanupOrphanedAssetsIfIdle(minAgeMs = 0L)
+        }
       }
     }
   }
@@ -746,6 +752,7 @@ class DesignEditorViewModel(
     val (updated, dupId) = DesignProjectOps.duplicateLayer(history.current, id)
     if (dupId != null) {
       hasUserEditedSinceInit = true
+      hasPendingThumbnailUpdate = true
       val committed = history.commit(updated, recordUndo = true)
       publish(committed, dupId)
       scheduleAutoSave()

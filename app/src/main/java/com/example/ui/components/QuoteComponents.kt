@@ -62,7 +62,7 @@ object QuoteActionHelper {
   }
 
   fun copyQuoteToClipboard(context: Context, quote: QuoteEntity) {
-    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
     val clip = ClipData.newPlainText("Quotes Pakpak", buildShareableText(quote))
     clipboard.setPrimaryClip(clip)
   }

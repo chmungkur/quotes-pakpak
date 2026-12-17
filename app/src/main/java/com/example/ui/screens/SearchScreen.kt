@@ -214,7 +214,7 @@ fun SearchScreen(
             contentPadding = PaddingValues(vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
           ) {
-            items(results, key = { it.id }) { item ->
+            items(results, key = { it.id }, contentType = { "quote_card" }) { item ->
               QuoteCard(
                 quote = item,
                 fontScale = 1.0f,

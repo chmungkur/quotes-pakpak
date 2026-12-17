@@ -25,7 +25,7 @@ object QuotesNotificationHelper {
 
   fun ensureChannels(context: Context) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+      val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
       val dailyChannel =
         NotificationChannel(
           CHANNEL_DAILY_QUOTE,
@@ -49,7 +49,7 @@ object QuotesNotificationHelper {
 
   fun scheduleDailyNotification(context: Context, hour: Int, minute: Int) {
     ensureChannels(context)
-    val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
     val intent = Intent(context, DailyQuoteNotificationReceiver::class.java)
     val pendingIntent =
       PendingIntent.getBroadcast(
@@ -80,7 +80,7 @@ object QuotesNotificationHelper {
   }
 
   fun cancelDailyNotification(context: Context) {
-    val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
     val intent = Intent(context, DailyQuoteNotificationReceiver::class.java)
     val pendingIntent =
       PendingIntent.getBroadcast(
@@ -96,12 +96,26 @@ object QuotesNotificationHelper {
   }
 
   fun showDailyQuoteNotification(context: Context, quote: QuoteEntity) {
+    showDailyQuoteNotification(
+      context = context,
+      quoteId = quote.id,
+      pakpakText = quote.pakpakText,
+      indonesianTranslation = quote.indonesianTranslation,
+    )
+  }
+
+  fun showDailyQuoteNotification(
+    context: Context,
+    quoteId: String,
+    pakpakText: String,
+    indonesianTranslation: String,
+  ) {
     if (!hasNotificationPermission(context)) return
     ensureChannels(context)
     val tapIntent =
       Intent(context, MainActivity::class.java).apply {
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-        putExtra(EXTRA_QUOTE_ID, quote.id)
+        putExtra(EXTRA_QUOTE_ID, quoteId)
       }
     val pendingIntent =
       PendingIntent.getActivity(
@@ -115,13 +129,13 @@ object QuotesNotificationHelper {
       NotificationCompat.Builder(context, CHANNEL_DAILY_QUOTE)
         .setSmallIcon(R.drawable.ic_notif_pakpak)
         .setContentTitle("Kutipan Hari Ini • QUOTES PAKPAK")
-        .setContentText("“${quote.pakpakText}”")
+        .setContentText("“$pakpakText”")
         .setStyle(
           NotificationCompat.BigTextStyle().bigText(
-            if (quote.indonesianTranslation.isNotBlank()) {
-              "“${quote.pakpakText}”\n\n${quote.indonesianTranslation}"
+            if (indonesianTranslation.isNotBlank()) {
+              "“$pakpakText”\n\n$indonesianTranslation"
             } else {
-              "“${quote.pakpakText}”"
+              "“$pakpakText”"
             }
           )
         )

@@ -56,18 +56,20 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.util.BitmapMemoryCache
 import com.example.ui.theme.CinzelFontFamily
 import com.example.ui.theme.PakpakCharcoal
 import com.example.ui.theme.PakpakCrimsonBright
@@ -88,9 +90,9 @@ import kotlinx.coroutines.launch
 fun PakpakSplashOverlay(
   visible: Boolean,
   reduceMotion: Boolean,
+  modifier: Modifier = Modifier,
   isDataReady: Boolean = true,
   onFirstFrameDrawn: () -> Unit = {},
-  modifier: Modifier = Modifier,
 ) {
   AnimatedVisibility(
     visible = visible,
@@ -349,6 +351,16 @@ private fun SplashBody(
           )
         }
 
+        val context = LocalContext.current
+        val splashEmblem =
+          remember(context) {
+            BitmapMemoryCache.getOrDecodeSampledResource(
+              context = context,
+              resId = R.drawable.ic_pakpak_emblem,
+              reqWidthPx = 384,
+              reqHeightPx = 384,
+            )?.asImageBitmap()
+          }
         val combinedScale = emblemScale.value * (if (emblemScale.value >= 0.96f) pulseFactor else 1f)
         Surface(
           shape = CircleShape,
@@ -362,12 +374,14 @@ private fun SplashBody(
               alpha = emblemAlpha.value
             },
         ) {
-          Image(
-            painter = painterResource(R.drawable.ic_pakpak_emblem),
-            contentDescription = stringResource(R.string.splash_brand_title),
-            modifier = Modifier.fillMaxSize().clip(CircleShape),
-            contentScale = ContentScale.Crop,
-          )
+          if (splashEmblem != null) {
+            Image(
+              bitmap = splashEmblem,
+              contentDescription = stringResource(R.string.splash_brand_title),
+              modifier = Modifier.fillMaxSize().clip(CircleShape),
+              contentScale = ContentScale.Crop,
+            )
+          }
         }
       }
 

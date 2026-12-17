@@ -27,6 +27,7 @@ import android.text.TextPaint
 import android.util.Log
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.createBitmap
+import androidx.core.graphics.scale
 import androidx.core.graphics.toColorInt
 import androidx.core.graphics.withSave
 import androidx.core.graphics.withTranslation
@@ -423,9 +424,10 @@ object DesignCanvasRenderer {
   ) {
     val targetW = (canvasWidth * layer.widthFraction).coerceAtLeast(48f * s)
     val ownsBitmap = cachedBitmap == null || cachedBitmap.isRecycled
+    val safeAspect = if (layer.aspectRatio.isFinite()) layer.aspectRatio.coerceIn(0.1f, 10f) else 1f
     val bmp =
       if (!ownsBitmap) cachedBitmap
-      else decodeSampledFile(layer.localPath, targetW.toInt(), (targetW / layer.aspectRatio).toInt())
+      else decodeSampledFile(layer.localPath, targetW.toInt(), (targetW / safeAspect).toInt())
     if (bmp == null || bmp.isRecycled) return
     var sharpenedBmp: Bitmap? = null
     try {
@@ -1488,16 +1490,21 @@ object DesignCanvasRenderer {
    * and leaving [source] intact & unrecycled.
    */
   internal fun applyFastBlur(source: Bitmap, amount: Float): Bitmap {
+    if (source.isRecycled || source.width <= 0 || source.height <= 0) {
+      return source
+    }
     val amt = amount.coerceIn(0f, 1f)
-    if (amt < 0.02f || source.isRecycled || source.width <= 0 || source.height <= 0) {
-      return source.copy(source.config ?: Bitmap.Config.ARGB_8888, false)
+    if (amt < 0.02f) {
+      return runCatching {
+        source.copy(source.config ?: Bitmap.Config.ARGB_8888, false)
+      }.getOrNull() ?: source
     }
     val workScale = (1f - amt * 0.55f).coerceIn(0.28f, 0.85f)
     val w = (source.width * workScale).toInt().coerceIn(24, 480)
     val h = (source.height * workScale).toInt().coerceIn(24, 480)
     val radius = (amt * 14f).roundToInt().coerceIn(1, 14)
 
-    val work = Bitmap.createScaledBitmap(source, w, h, true)
+    val work = runCatching { source.scale(w, h, true) }.getOrNull() ?: return source
     try {
       val pixels = IntArray(w * h)
       val temp = IntArray(w * h)
@@ -1510,7 +1517,9 @@ object DesignCanvasRenderer {
       }
 
       work.setPixels(pixels, 0, w, 0, 0, w, h)
-      return Bitmap.createScaledBitmap(work, source.width, source.height, true)
+      return runCatching { work.scale(source.width, source.height, true) }.getOrNull() ?: source
+    } catch (_: Throwable) {
+      return source
     } finally {
       if (work !== source && !work.isRecycled) work.recycle()
     }
@@ -1582,39 +1591,48 @@ object DesignCanvasRenderer {
     val scale = minOf(1f, maxWorkDim / maxOf(source.width, source.height).toFloat())
     val w = (source.width * scale).roundToInt().coerceAtLeast(3)
     val h = (source.height * scale).roundToInt().coerceAtLeast(3)
-    val work = if (scale < 0.99f) Bitmap.createScaledBitmap(source, w, h, true) else source.copy(Bitmap.Config.ARGB_8888, true)
-    val srcPx = IntArray(w * h)
-    val outPx = IntArray(w * h)
-    work.getPixels(srcPx, 0, w, 0, 0, w, h)
-    srcPx.copyInto(outPx)
-    val k = amt * 1.15f
-    for (y in 1 until h - 1) {
-      val row = y * w
-      for (x in 1 until w - 1) {
-        val idx = row + x
-        val c = srcPx[idx]
-        val t = srcPx[idx - w]
-        val b = srcPx[idx + w]
-        val l = srcPx[idx - 1]
-        val r = srcPx[idx + 1]
+    val work =
+      runCatching {
+        if (scale < 0.99f) source.scale(w, h, true)
+        else source.copy(Bitmap.Config.ARGB_8888, true)
+      }.getOrNull() ?: return source
+    return try {
+      val srcPx = IntArray(w * h)
+      val outPx = IntArray(w * h)
+      work.getPixels(srcPx, 0, w, 0, 0, w, h)
+      srcPx.copyInto(outPx)
+      val k = amt * 1.15f
+      for (y in 1 until h - 1) {
+        val row = y * w
+        for (x in 1 until w - 1) {
+          val idx = row + x
+          val c = srcPx[idx]
+          val t = srcPx[idx - w]
+          val b = srcPx[idx + w]
+          val l = srcPx[idx - 1]
+          val r = srcPx[idx + 1]
 
-        val a = (c ushr 24) and 0xFF
-        val cr = (c ushr 16) and 0xFF
-        val cg = (c ushr 8) and 0xFF
-        val cb = c and 0xFF
+          val a = (c ushr 24) and 0xFF
+          val cr = (c ushr 16) and 0xFF
+          val cg = (c ushr 8) and 0xFF
+          val cb = c and 0xFF
 
-        val avgR = (((t ushr 16) and 0xFF) + ((b ushr 16) and 0xFF) + ((l ushr 16) and 0xFF) + ((r ushr 16) and 0xFF)) * 0.25f
-        val avgG = (((t ushr 8) and 0xFF) + ((b ushr 8) and 0xFF) + ((l ushr 8) and 0xFF) + ((r ushr 8) and 0xFF)) * 0.25f
-        val avgB = ((t and 0xFF) + (b and 0xFF) + (l and 0xFF) + (r and 0xFF)) * 0.25f
+          val avgR = (((t ushr 16) and 0xFF) + ((b ushr 16) and 0xFF) + ((l ushr 16) and 0xFF) + ((r ushr 16) and 0xFF)) * 0.25f
+          val avgG = (((t ushr 8) and 0xFF) + ((b ushr 8) and 0xFF) + ((l ushr 8) and 0xFF) + ((r ushr 8) and 0xFF)) * 0.25f
+          val avgB = ((t and 0xFF) + (b and 0xFF) + (l and 0xFF) + (r and 0xFF)) * 0.25f
 
-        val nr = (cr + (cr - avgR) * k).roundToInt().coerceIn(0, 255)
-        val ng = (cg + (cg - avgG) * k).roundToInt().coerceIn(0, 255)
-        val nb = (cb + (cb - avgB) * k).roundToInt().coerceIn(0, 255)
-        outPx[idx] = (a shl 24) or (nr shl 16) or (ng shl 8) or nb
+          val nr = (cr + (cr - avgR) * k).roundToInt().coerceIn(0, 255)
+          val ng = (cg + (cg - avgG) * k).roundToInt().coerceIn(0, 255)
+          val nb = (cb + (cb - avgB) * k).roundToInt().coerceIn(0, 255)
+          outPx[idx] = (a shl 24) or (nr shl 16) or (ng shl 8) or nb
+        }
       }
+      work.setPixels(outPx, 0, w, 0, 0, w, h)
+      work
+    } catch (_: Throwable) {
+      if (work !== source && !work.isRecycled) work.recycle()
+      source
     }
-    work.setPixels(outPx, 0, w, 0, 0, w, h)
-    return work
   }
 
   /**

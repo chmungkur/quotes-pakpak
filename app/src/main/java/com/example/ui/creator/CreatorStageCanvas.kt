@@ -2,7 +2,6 @@ package com.example.ui.creator
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.RectF
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -55,9 +54,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import com.example.util.BitmapMemoryCache
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -145,7 +148,7 @@ fun rememberCreatorViewportState(): CreatorViewportState {
   return remember { CreatorViewportState() }
 }
 
-private enum class CanvasDragMode {
+internal enum class CanvasDragMode {
   NONE,
   MOVE,
   ROTATE,
@@ -175,39 +178,55 @@ fun CreatorStageCanvas(
     viewportState.reset()
   }
 
-  // Bitmap cache for offline gallery images + Pakpak emblem (recycled deterministically)
+  // Bitmap cache for offline gallery images + shared cached Pakpak emblem
   val bitmapCache = remember { mutableStateMapOf<String, Bitmap>() }
   val sharpenedLayerCache = remember { mutableStateMapOf<String, Pair<String, Bitmap>>() }
   var processedBgEntry by remember { mutableStateOf<Pair<String, Bitmap>?>(null) }
-  val emblemBitmap = remember {
-    runCatching {
-      BitmapFactory.decodeResource(
-        context.resources,
-        R.drawable.ic_pakpak_emblem,
-        BitmapFactory.Options().apply { inSampleSize = 2 },
-      )
-    }.getOrNull()
+  var cacheResumeEpoch by remember { mutableIntStateOf(0) }
+  val emblemBitmap = remember(context, cacheResumeEpoch) {
+    BitmapMemoryCache.getOrDecodeSampledResource(
+      context = context,
+      resId = R.drawable.ic_pakpak_emblem,
+      reqWidthPx = 256,
+      reqHeightPx = 256,
+    )
   }
 
-  val activePaths =
+  LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+    processedBgEntry = null
+    sharpenedLayerCache.clear()
+    bitmapCache.clear()
+  }
+
+  LifecycleEventEffect(Lifecycle.Event.ON_START) {
+    cacheResumeEpoch++
+  }
+
+  val activePathBudgets =
     remember(project.background.imageLocalPath, project.layers) {
-      buildSet {
-        project.background.imageLocalPath?.let { add(it) }
-        project.layers.filterIsInstance<ImageLayer>().forEach { add(it.localPath) }
+      buildMap<String, Int> {
+        project.background.imageLocalPath?.let { put(it, 880) }
+        project.layers.filterIsInstance<ImageLayer>().forEach { layer ->
+          val targetDim =
+            if (layer.widthFraction * layer.scale <= 0.45f) 640 else 880
+          val prev = get(layer.localPath) ?: 0
+          if (targetDim > prev) put(layer.localPath, targetDim)
+        }
       }
     }
+  val activePaths = activePathBudgets.keys
 
-  LaunchedEffect(activePaths) {
+  LaunchedEffect(activePathBudgets, cacheResumeEpoch) {
     val staleKeys = bitmapCache.keys.filter { it !in activePaths }
     staleKeys.forEach { key ->
       bitmapCache.remove(key)
     }
-    val missing = activePaths.filter { !bitmapCache.containsKey(it) }
+    val missing = activePathBudgets.entries.filter { !bitmapCache.containsKey(it.key) }
     if (missing.isNotEmpty()) {
       val decodedPairs =
         withContext(Dispatchers.IO) {
-          missing.mapNotNull { path ->
-            DesignCanvasRenderer.decodeSampledFile(path, 960, 960)?.let { path to it }
+          missing.mapNotNull { (path, targetDim) ->
+            DesignCanvasRenderer.decodeSampledFile(path, targetDim, targetDim)?.let { path to it }
           }
         }
       decodedPairs.forEach { (path, bmp) ->
@@ -252,7 +271,11 @@ fun CreatorStageCanvas(
             }
             current
           }
-        processedBgEntry = bgKey to processed
+        if (bitmapCache[bgImagePath] === activeBgBitmap && !processed.isRecycled) {
+          processedBgEntry = bgKey to processed
+        } else if (processed !== activeBgBitmap && !processed.isRecycled) {
+          processed.recycle()
+        }
       }
     } else {
       processedBgEntry = null
@@ -285,7 +308,11 @@ fun CreatorStageCanvas(
               withContext(Dispatchers.Default) {
                 DesignCanvasRenderer.applySharpen(src, qSharp / 20f)
               }
-            sharpenedLayerCache[layerId] = sharpKey to sharpBmp
+            if (bitmapCache[localPath] === src && !sharpBmp.isRecycled) {
+              sharpenedLayerCache[layerId] = sharpKey to sharpBmp
+            } else if (sharpBmp !== src && !sharpBmp.isRecycled) {
+              sharpBmp.recycle()
+            }
           }
         }
       }
@@ -424,6 +451,7 @@ fun CreatorStageCanvas(
                       latestProject.layers.firstOrNull { it.id == id && it.isVisible && !it.isLocked }
                     }
                   if (currentSelected != null && onDragLayerTransform != null) {
+                    val dynamicStageScale = stageWpx / latestProject.canvasRatio.widthPx.toFloat()
                     val handleHit =
                       hitTestLayerHandle(
                         context = context,
@@ -431,6 +459,7 @@ fun CreatorStageCanvas(
                         tap = startOffset,
                         stageW = stageWpx,
                         stageH = stageHpx,
+                        stageScale = dynamicStageScale,
                         stemLenPx = rotStemLenPx,
                         tolerancePx = handleHitTolerancePx,
                       )
@@ -448,11 +477,12 @@ fun CreatorStageCanvas(
                     }
                   }
 
+                  val dynamicStageScale = stageWpx / latestProject.canvasRatio.widthPx.toFloat()
                   val hit =
                     hitTestTopLayer(context, latestProject, startOffset, stageWpx, stageHpx)
                       ?: latestSelectedId?.let { id ->
                         latestProject.layers.firstOrNull { it.id == id && it.isVisible }
-                      }?.takeIf { layer -> isNearLayer(context, layer, startOffset, stageWpx, stageHpx) }
+                      }?.takeIf { layer -> isNearLayer(context, layer, startOffset, stageWpx, stageHpx, dynamicStageScale) }
 
                   if (hit != null) {
                     onSelectLayer(hit.id)
@@ -937,19 +967,20 @@ private fun DrawScope.drawSelectionOverlay(
   }
 }
 
-private fun computeScaledLayerRect(
+internal fun computeScaledLayerRect(
   context: Context,
   layer: DesignLayer,
   stageW: Float,
   stageH: Float,
-  s: Float = stageW / 1080f,
+  s: Float,
 ): RectF {
   val scaleFactor = layer.scale.coerceIn(0.3f, 3.0f)
   return when (layer) {
     is ImageLayer -> {
       val cropW = (layer.cropRight - layer.cropLeft).coerceIn(0.15f, 1f)
       val cropH = (layer.cropBottom - layer.cropTop).coerceIn(0.15f, 1f)
-      val cropAspect = (layer.aspectRatio * (cropW / cropH)).coerceIn(0.25f, 4f)
+      val safeBaseAspect = if (layer.aspectRatio.isFinite()) layer.aspectRatio.coerceIn(0.1f, 10f) else 1f
+      val cropAspect = (safeBaseAspect * (cropW / cropH)).coerceIn(0.25f, 4f)
       val w = stageW * layer.widthFraction * scaleFactor
       val h = (w / cropAspect).coerceAtLeast(36f)
       RectF(-w / 2f, -h / 2f, w / 2f, h / 2f)
@@ -993,16 +1024,17 @@ private fun toLayerLocalPoint(
   )
 }
 
-private fun hitTestLayerHandle(
+internal fun hitTestLayerHandle(
   context: Context,
   layer: DesignLayer,
   tap: Offset,
   stageW: Float,
   stageH: Float,
+  stageScale: Float,
   stemLenPx: Float,
   tolerancePx: Float,
 ): CanvasDragMode {
-  val localRect = computeScaledLayerRect(context, layer, stageW, stageH, stageW / 1080f)
+  val localRect = computeScaledLayerRect(context, layer, stageW, stageH, stageScale)
   val localTap = toLayerLocalPoint(layer, tap, stageW, stageH)
   val rotHandle = Offset(localRect.centerX(), localRect.top - stemLenPx)
   if (hypot(localTap.x - rotHandle.x, localTap.y - rotHandle.y) <= tolerancePx) {
@@ -1021,46 +1053,49 @@ private fun hitTestLayerHandle(
   return CanvasDragMode.NONE
 }
 
-private fun hitTestTopLayer(
+internal fun hitTestTopLayer(
   context: Context,
   project: DesignProject,
   tap: Offset,
   stageW: Float,
   stageH: Float,
 ): DesignLayer? {
+  val stageScale = stageW / project.canvasRatio.widthPx.toFloat()
   for (layer in project.layers.asReversed()) {
     if (!layer.isVisible) continue
     if (layer is OrnamentLayer && layer.element.category == OrnamentCategory.FRAME) {
-      if (isPointOnFrameBorder(context, layer, tap, stageW, stageH)) return layer
-    } else if (isNearLayer(context, layer, tap, stageW, stageH)) {
+      if (isPointOnFrameBorder(context, layer, tap, stageW, stageH, stageScale)) return layer
+    } else if (isNearLayer(context, layer, tap, stageW, stageH, stageScale)) {
       return layer
     }
   }
   return null
 }
 
-private fun isPointOnFrameBorder(
+internal fun isPointOnFrameBorder(
   context: Context,
   layer: OrnamentLayer,
   tap: Offset,
   stageW: Float,
   stageH: Float,
+  stageScale: Float,
 ): Boolean {
-  val rect = computeScaledLayerRect(context, layer, stageW, stageH, stageW / 1080f)
+  val rect = computeScaledLayerRect(context, layer, stageW, stageH, stageScale)
   val local = toLayerLocalPoint(layer, tap, stageW, stageH)
   val inOuter = local.x in (rect.left - 16f)..(rect.right + 16f) && local.y in (rect.top - 16f)..(rect.bottom + 16f)
   val inInner = abs(local.x) <= rect.width() * 0.39f && abs(local.y) <= rect.height() * 0.39f
   return inOuter && !inInner
 }
 
-private fun isNearLayer(
+internal fun isNearLayer(
   context: Context,
   layer: DesignLayer,
   tap: Offset,
   stageW: Float,
   stageH: Float,
+  stageScale: Float,
 ): Boolean {
-  val rect = computeScaledLayerRect(context, layer, stageW, stageH, stageW / 1080f)
+  val rect = computeScaledLayerRect(context, layer, stageW, stageH, stageScale)
   val local = toLayerLocalPoint(layer, tap, stageW, stageH)
   val pad = 26f
   return local.x in (rect.left - pad)..(rect.right + pad) &&

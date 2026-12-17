@@ -336,7 +336,7 @@ fun PosterFullscreenPreviewDialog(
   var offset by remember { mutableStateOf(Offset.Zero) }
 
   val transformableState =
-    rememberTransformableState { zoomChange, panChange, _ ->
+    rememberTransformableState { _, zoomChange, panChange, _ ->
       val nextScale = (scale * zoomChange).coerceIn(1f, 3.2f)
       scale = nextScale
       offset =
